@@ -25,7 +25,7 @@ from core.installer import (APP_DIR_NAME, EXE_NAME, default_install_dir, display
 
 RELEASE_URL = (
     "https://github.com/goldnova2567-ops/videoskachivatel/releases/download/"
-    f"v{APP_VERSION}/Videoskachivatel-{APP_VERSION}.exe"
+    f"v{APP_VERSION}/Videoskachivatel-{APP_VERSION}-portable.exe"
 )
 
 
