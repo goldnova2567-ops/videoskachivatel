@@ -148,6 +148,7 @@ def main():
             "audio": False, "playlist": False,
         })
     app.render_queue()
+    app.root.geometry("994x1060+1450+60")
     pump(app.root, 1.5)
     save("exe_queue_2.2.png", app.root)
 
