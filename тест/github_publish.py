@@ -33,15 +33,19 @@ def api(method: str, path: str, payload: dict | None = None) -> dict:
             "User-Agent": "Videoskachivatel-uploader",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            return json.loads(body) if body else {}
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return {}
-        body = exc.read().decode("utf-8", errors="replace")
-        raise SystemExit(f"HTTP {exc.code} {path}: {body[:400]}") from exc
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return {}
+            body = exc.read().decode("utf-8", errors="replace")
+            raise SystemExit(f"HTTP {exc.code} {path}: {body[:400]}") from exc
+        except (TimeoutError, OSError) as exc:
+            if attempt == 2:
+                raise SystemExit(f"сеть: {path}: {exc}") from exc
 
 
 def main() -> int:
