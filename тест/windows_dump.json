@@ -1,0 +1,102 @@
+[
+ {
+  "title": "",
+  "class": "ThumbnailDeviceHelperWnd",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "Shell_TrayWnd",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "Shell_SecondaryTrayWnd",
+  "pid": 2764
+ },
+ {
+  "title": "Ссылка на Git в обновлении — DeepSeek Harness",
+  "class": "Chrome_WidgetWin_1",
+  "pid": 18948
+ },
+ {
+  "title": "Видеоскачиватель",
+  "class": "TkTopLevel",
+  "pid": 8516
+ },
+ {
+  "title": "Белый Воротничок (2009 – 2014) Смотреть Все Серии Сериала Подряд Онлайн Бесплатно Полностью FullHD - Vivaldi",
+  "class": "Chrome_WidgetWin_1",
+  "pid": 4888
+ },
+ {
+  "title": "Администратор:  Strata",
+  "class": "ConsoleWindowClass",
+  "pid": 24508
+ },
+ {
+  "title": "Видеоскачиватель — проводник",
+  "class": "CabinetWClass",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "NarratorHelperWindow",
+  "pid": 25020
+ },
+ {
+  "title": "Интерфейс ввода Windows",
+  "class": "Windows.UI.Core.CoreWindow",
+  "pid": 18696
+ },
+ {
+  "title": "",
+  "class": "DummyDWMListenerWindow",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "EdgeUiInputTopWndClass",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "EdgeUiInputTopWndClass",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "DummyDWMListenerWindow",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "DummyDWMListenerWindow",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "DummyDWMListenerWindow",
+  "pid": 2764
+ },
+ {
+  "title": "",
+  "class": "DummyDWMListenerWindow",
+  "pid": 2764
+ },
+ {
+  "title": "zapret: general (FAKE TLS AUTO)",
+  "class": "ConsoleWindowClass",
+  "pid": 22596
+ },
+ {
+  "title": "@Fairnes - Discord",
+  "class": "Chrome_WidgetWin_1",
+  "pid": 17884
+ },
+ {
+  "title": "Program Manager",
+  "class": "Progman",
+  "pid": 2764
+ }
+]
