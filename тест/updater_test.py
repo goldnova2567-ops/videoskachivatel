@@ -17,12 +17,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.updater import (  # noqa: E402
+    GITHUB_REPO,
     UpdaterError,
     check_update,
     download_zip,
+    github_url,
     install_from_stage,
     latest_version,
     parse_repo,
+    repo_from_config,
     unpack_stage,
     _version_tuple,
 )
@@ -64,10 +67,19 @@ try:
 except UpdaterError as exc:
     print(f"  SKIP сеть недоступна: {exc}")
 
-# ---------------------------------------------------------------- 4. check_update без репозитория
-print("4) check_update без github_repo")
-is_new, remote, message = check_update("")
-check("не настроено", (not is_new) and "не настроены" in message.lower(), message)
+# ---------------------------------------------------------------- 4. репозиторий вшит в код
+print("4) репозиторий обновлений (вшит, поля в настройках нет)")
+check("вшитый репозиторий", GITHUB_REPO == "goldnova2567-ops/videoskachivatel", GITHUB_REPO)
+check("взят из config.json, если там записан", bool(repo_from_config()), repo_from_config())
+check("ссылка собрана", github_url() == "https://github.com/" + repo_from_config(), github_url())
+_new, _remote, message = check_update("не-репозиторий")
+check("неправильный репозиторий — понятный отказ", (not _new) and "владелец/имя" in message, message)
+try:
+    info = latest_version(GITHUB_REPO)
+    check("своя версия найдена на GitHub", bool(info.get("version")),
+          f"version={info['version']} tag={info.get('tag')}")
+except UpdaterError as exc:
+    print(f"  SKIP сеть недоступна: {exc}")
 
 # ---------------------------------------------------------------- 5. распаковка и установка (временная папка)
 print("5) unpack_stage + install_from_stage (временная папка)")
