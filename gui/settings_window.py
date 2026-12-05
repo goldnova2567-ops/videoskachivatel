@@ -10,7 +10,7 @@ import customtkinter as ctk
 
 from core.config import APP_VERSION, DATA_DIR, app_root, load_config, save_config
 from core.history import history_stats
-from core.installer import display_install_path, is_installed, system_requirements
+from core.installer import default_install_dir, display_install_path, is_installed, system_requirements
 from core.palette import THEMES, normalize_theme, theme_palette
 from core.updater import check_update, run_update
 from gui.dialogs import fit_to_content, make_dialog
@@ -257,20 +257,56 @@ class SettingsMixin:
     def _render_install(self, cfg, palette, content) -> None:
         row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
         row.pack(fill="x", padx=10, pady=(8, 4))
-        ctk.CTkButton(row, text="Установить приложение", width=self.s(190), height=self.s(34), corner_radius=8,
+        ctk.CTkLabel(row, text="Папка установки", font=self.font(11, True),
+                     text_color=palette["text"]).pack(fill="x", padx=10, pady=(8, 2))
+        default = cfg.get("install_dir") or str(default_install_dir())
+        self.install_path_entry = ctk.CTkEntry(row, width=self.s(300), height=self.s(32))
+        self.install_path_entry.insert(0, default)
+        self.install_path_entry.pack(fill="x", padx=10)
+        self.install_hint = ctk.CTkLabel(row, text="", font=self.font(10),
+                                         text_color=palette["muted"], justify="left", wraplength=self.s(400))
+        self.install_hint.pack(fill="x", padx=10, pady=(2, 4))
+
+        def refresh_hint() -> None:
+            try:
+                shown = display_install_path(self.install_path_entry.get())
+            except Exception:
+                shown = ""
+            self.install_hint.configure(text=f"Файлы и видео будут здесь: {shown}")
+
+        def browse() -> None:
+            try:
+                from tkinter import filedialog
+
+                start = self.install_path_entry.get() or str(default_install_dir())
+                chosen = filedialog.askdirectory(initialdir=start, title="Выбрать папку установки")
+                if chosen:
+                    self.install_path_entry.delete(0, "end")
+                    self.install_path_entry.insert(0, chosen)
+            except Exception as exc:
+                self.set_status(f"Не удалось открыть проводник: {exc}")
+            refresh_hint()
+
+        refresh_hint()
+        self.install_path_entry.bind("<KeyRelease>", lambda _=None: refresh_hint())
+
+        ctk.CTkButton(row, text="Обзор…", width=self.s(90), height=self.s(32), corner_radius=8,
+                      fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
+                      font=self.font(10), command=browse).pack(side="left", padx=6, pady=6)
+        ctk.CTkButton(row, text="Установить сюда", width=self.s(150), height=self.s(32), corner_radius=8,
                       fg_color=palette["accent"], hover_color=palette["accent_soft"], text_color="#ffffff",
-                      font=self.font(11, True), command=self.open_install_dialog).pack(side="left", padx=6, pady=6)
-        ctk.CTkButton(row, text="Удалить установку", width=self.s(160), height=self.s(34), corner_radius=8,
+                      font=self.font(11, True), command=self.install_here).pack(side="left", padx=6, pady=6)
+        ctk.CTkButton(row, text="Удалить установку", width=self.s(150), height=self.s(32), corner_radius=8,
                       fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
                       font=self.font(11), command=self.do_uninstall).pack(side="left", padx=6, pady=6)
 
         path = cfg.get("install_dir") or ""
-        shown = display_install_path(path) if path else "не задано"
-        status = "установлено" if is_installed() else "не установлено"
-        ctk.CTkLabel(content, text=f"Текущий путь установки: {shown} ({status})", font=self.font(10),
-                     text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
-        ctk.CTkLabel(content, text="Установка создаёт папку, exe и ярлык. Удаление убирает ярлык и папку, "
-                                   "но настройки и скачанные файлы остаются.",
+        status = "установлено" if is_installed() else "портабльная версия — устанавливать не нужно"
+        ctk.CTkLabel(content, text=f"Сейчас: {status}", font=self.font(10),
+                     text_color=palette["muted"], justify="left", wraplength=self.s(560)).pack(fill="x", padx=10, pady=(6, 0))
+        ctk.CTkLabel(content, text="Установка копирует программу в выбранную папку: `data\\`, `Скачанное\\`, "
+                               "`Uninstall.bat` и ярлык. Удаление убирает только папку установки и ярлыки, "
+                               "которые в неё ведут — другие программы не трогает.",
                      font=self.font(10), text_color=palette["muted"], justify="left",
                      wraplength=self.s(400)).pack(fill="x", padx=10)
         ctk.CTkLabel(content, text=self._requirements_text(), font=self.font(10),
