@@ -312,21 +312,11 @@ class SettingsMixin:
 
     @staticmethod
     def _requirements_text() -> str:
-        """Блок требований: свои пункты + подробности из core.installer."""
-        lines = [
-            "Требования к системе",
-            "- Windows 10 или 11 (64-бит).",
-            "- Python 3.12+ — нужен только для запуска из исходников (exe работает сам).",
-            "- Около 1 ГБ свободной памяти.",
-            "- ffmpeg — приложение само скачивает и использует встроенный.",
-            "- Интернет для проверки ссылки и скачивания.",
-        ]
-        extra = system_requirements()
-        if isinstance(extra, str):
-            for line in extra.splitlines()[1:]:
-                if "диске" in line or "Оперативной" in line or "Антивирус" in line or "Defender" in line:
-                    lines.append(line)
-        return "\n".join(lines)
+        """Короткие требования: всё нужное уже внутри exe, ничего доустанавливать не надо."""
+        return (
+            "Требования: Windows 10 или 11 (64-бит), около 200 МБ свободного места, "
+            "2 ГБ оперативной памяти, интернет. Ничего дополнительно устанавливать не нужно."
+        )
     # --- раздел «О программе»
 
     def _render_about_section(self, cfg, palette, content) -> None:
@@ -353,8 +343,6 @@ class SettingsMixin:
         ctk.CTkLabel(content, text=self._requirements_text(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
         ctk.CTkLabel(content, text=f"Версия {APP_VERSION}. Данные: {DATA_DIR}", font=self.font(10),
-                     text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
-        ctk.CTkLabel(content, text="Релизы и исходный код: " + github_url(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
 
     # --- службы
@@ -520,17 +508,6 @@ class SettingsMixin:
         self.about_label = about_label
         ctk.CTkLabel(window, text=self._requirements_text(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(380)).pack(fill="x", padx=14)
-
-        url = github_url()
-        link = ctk.CTkLabel(window, text="Релизы и исходный код: " + url,
-                            font=("Segoe UI", max(9, int(11 * self.scale)), "underline"),
-                            text_color=palette["accent"], justify="left", wraplength=self.s(380))
-        link.pack(fill="x", padx=14, pady=(6, 4))
-        self.github_link = link
-        link.bind("<Button-1>", lambda _event: self.open_github())
-        ctk.CTkLabel(window, text="Нажми на ссылку — откроется страница с релизами.",
-                     font=self.font(10), text_color=palette["muted"], justify="left",
-                     wraplength=self.s(380)).pack(fill="x", padx=14)
         fit_to_content(self, window, self.s(420))
     def show_donate(self) -> None:
         palette = theme_palette(self.theme)
