@@ -97,7 +97,7 @@ class QueueMixin:
         self.queue_list = ctk.CTkScrollableFrame(self.queue_view, fg_color=palette["inner"], corner_radius=8)
         self.queue_list.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
-        for item in self.queue:
+        for item in self.queue_display_order():
             row = ctk.CTkFrame(self.queue_list, corner_radius=8, fg_color=palette["deep"])
             row.pack(fill="x", padx=6, pady=6)
 
@@ -182,7 +182,7 @@ class QueueMixin:
                 "title": url,
                 "label": "проверяю…",
                 "fmt": QUALITY_FORMATS["max"],
-                "bytes": 0,
+                "bytes": None,  # оценка размера: None, пока ссылку не проверили
                 "height": 0,
                 "duration": 0,
                 "status": "проверяю",
@@ -223,7 +223,13 @@ class QueueMixin:
                 item["duration"] = info.get("duration") or 0
                 item["label"] = best["label"]
                 item["fmt"] = "bestaudio/best" if item["audio"] else best["fmt"]
-                item["bytes"] = int(best.get("bytes") or 0)
+                item["bytes"] = int(best.get("bytes") or 0) or None
+                if item["audio"]:
+                    audios = [f for f in info.get("formats") or []
+                              if (f.get("vcodec") or "none") == "none"
+                              and (f.get("acodec") or "none") != "none"]
+                    sizes = [int(f.get("filesize") or f.get("filesize_approx") or 0) for f in audios]
+                    item["bytes"] = max(sizes) or None
                 item["height"] = int(best.get("height") or 0)
                 item["count"] = int(info.get("count") or 1)
                 item["status"] = "ожидает"
@@ -254,6 +260,27 @@ class QueueMixin:
             self.set_status("Убрал ссылку из очереди")
 
     # --- качание
+
+    # --- порядок: маленькие качаются раньше
+
+    def _pending_by_size(self) -> list[dict]:
+        """Ожидающие ссылки: от самых маленьких по байтам; неизвестный размер — в конце."""
+        big = 10 ** 18
+        pending = [(idx, item) for idx, item in enumerate(self.queue)
+                   if item.get("status") == "ожидает"]
+        pending.sort(key=lambda pair: (int(pair[1].get("bytes") or 0) or big, pair[0]))
+        return [item for _, item in pending]
+
+    def next_pending_item(self) -> dict | None:
+        pending = self._pending_by_size()
+        return pending[0] if pending else None
+
+    def queue_display_order(self) -> list[dict]:
+        active = [i for i in self.queue if i["status"] == "качается"]
+        pending = self._pending_by_size()
+        checking = [i for i in self.queue if i["status"] == "проверяю"]
+        rest = [i for i in self.queue if i["status"] not in ("качается", "ожидает", "проверяю")]
+        return active + pending + checking + rest
 
     def queue_summary(self) -> tuple[int, int, int, int]:
         """(всего байт, скачано байт, готово ссылок, всего ссылок)."""
@@ -342,11 +369,10 @@ class QueueMixin:
 
     def _queue_worker(self) -> None:
         try:
-            for item in list(self.queue):
-                if self.queue_stop.is_set():
+            while not self.queue_stop.is_set():
+                item = self.next_pending_item()
+                if item is None:
                     break
-                if item["status"] != "ожидает":
-                    continue
                 while self.pause_event.is_set() and not self.queue_stop.is_set():
                     time.sleep(0.4)
                 if self.queue_stop.is_set():
@@ -354,6 +380,7 @@ class QueueMixin:
                 item["status"] = "качается"
                 item["status_text"] = "качается сейчас"
                 self.jobs.put(("queue_repaint", item))
+                self.jobs.put(("queue_reorder", None))
                 downloader = self._make_downloader(item)
                 self.downloader = downloader
                 try:
@@ -373,6 +400,7 @@ class QueueMixin:
                     item["status_text"] = friendly_error(exc)[:140]
                 self.jobs.put(("queue_repaint", item))
                 self.jobs.put(("queue_tracker", None))
+                self.jobs.put(("queue_reorder", None))
         finally:
             self.queue_running = False
             self.jobs.put(("queue_done", None))
@@ -392,6 +420,27 @@ class QueueMixin:
 
     # --- окно пакетной вставки
 
+    @staticmethod
+    def _norm(text: str) -> str:
+        """\r\n и \r -> \n, хвостовые пустые строки убираем."""
+        return (text or "").replace("\r\n", "\n").replace("\r", "\n")
+
+    def _clipboard_text(self) -> str:
+        try:
+            return self.root.clipboard_get()
+        except Exception:
+            return ""
+
+    def _clean_lines(self, text: str) -> str:
+        return "\n".join(line.strip() for line in self._norm(text).splitlines() if line.strip())
+
+    def _paste_lines(self, box) -> None:
+        chunk = self._clean_lines(self._clipboard_text())
+        if not chunk:
+            return
+        current = self._norm(box.get("1.0", "end")).rstrip("\n")
+        box.insert("end", ("\n" + chunk) if current else chunk)
+
     def open_queue_paste(self) -> None:
         palette = theme_palette(self.theme)
         window = ctk.CTkToplevel(self.root)
@@ -409,12 +458,17 @@ class QueueMixin:
         box = ctk.CTkTextbox(window, height=self.s(220), fg_color=palette["inner"],
                              text_color=palette["text"], font=("Segoe UI", max(10, int(11 * self.scale))))
         box.pack(fill="both", expand=True, padx=14, pady=8)
-        try:
-            clipboard = self.root.clipboard_get()
-            box.insert("1.0", clipboard.strip())
-        except Exception:
-            pass
-        self.enable_paste(box, lambda: box.insert("end", "\n" + (self.root.clipboard_get().strip() or "")))
+        box.insert("1.0", self._clean_lines(self._clipboard_text()))
+        guard = {"ts": 0.0}
+
+        def do_paste() -> None:
+            now = time.time()
+            if now - guard["ts"] < 0.5:
+                return
+            guard["ts"] = now
+            self._paste_lines(box)
+
+        self.enable_paste(box, do_paste)
 
         ctk.CTkButton(window, text="Добавить в очередь", width=self.s(220), height=self.s(36),
                       corner_radius=10, fg_color=palette["accent"], hover_color=palette["accent_soft"],
@@ -422,7 +476,7 @@ class QueueMixin:
                       command=lambda: self._add_from_paste(window, box)).pack(fill="x", padx=14, pady=(0, 10))
 
     def _add_from_paste(self, window, box) -> None:
-        links = parse_links(box.get("1.0", "end"))
+        links = parse_links(self._clean_lines(box.get("1.0", "end")))
         if not links:
             self.set_status("В окне не было ни одной ссылки")
             return
