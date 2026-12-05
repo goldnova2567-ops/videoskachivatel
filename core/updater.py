@@ -157,9 +157,22 @@ def _clean_tag(tag: str) -> str:
 
 
 def _version_from_source(text: str) -> str | None:
-    """Находит APP_VERSION = "..." в тексте app.py."""
+    """Находит APP_VERSION = "..." в тексте (app.py или core/config.py)."""
     m = re.search(r'APP_VERSION\s*=\s*["\']([^"\']+)["\']', text)
     return m.group(1).strip() if m else None
+
+
+def _remote_version(owner: str, name: str, branch: str) -> str | None:
+    """Версия из кода на ветке: сначала app.py, потом core/config.py."""
+    for path in ("app.py", "core/config.py"):
+        try:
+            raw = _http_text(f"https://raw.githubusercontent.com/{owner}/{name}/{branch}/{path}")
+        except UpdaterError:
+            continue
+        version = _version_from_source(raw)
+        if version:
+            return version
+    return None
 
 
 def latest_version(repo) -> dict:
@@ -194,10 +207,9 @@ def latest_version(repo) -> dict:
                 "url": url or f"https://github.com/{owner}/{name}/archive/refs/tags/{tag}.zip",
             }
 
-    # 3) ветка main (или master): берём APP_VERSION из raw app.py
+    # 3) ветка main (или master): берём APP_VERSION из исходников
     for branch in ("main", "master"):
-        raw = _http_text(f"https://raw.githubusercontent.com/{owner}/{name}/{branch}/app.py")
-        version = _version_from_source(raw)
+        version = _remote_version(owner, name, branch)
         if version:
             return {
                 "version": version,
@@ -322,6 +334,10 @@ def install_from_stage(stage_dir, app_dir) -> tuple[bool, str]:
         return (False, "В архиве не найдено ни одного .py-файла — обновление отменено.")
 
     new_version = _version_from_source((stage / "app.py").read_text(encoding="utf-8", errors="replace"))
+    if not new_version:
+        cfg = stage / "core" / "config.py"
+        if cfg.is_file():
+            new_version = _version_from_source(cfg.read_text(encoding="utf-8", errors="replace"))
 
     # 1) резервная копия текущих .py
     backup_dir = app / "Архив" / f"{APP_VERSION}-backup-{_now_date()}" / "код"
