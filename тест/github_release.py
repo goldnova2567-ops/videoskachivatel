@@ -47,6 +47,8 @@ def main() -> None:
     tag = "v" + version
     rel = api("POST", f"/repos/{OWNER}/{REPO}/releases",
               {"tag_name": tag, "name": tag, "body": "Готовый .exe"})
+    if not rel.get("upload_url"):
+        rel = api("GET", f"/repos/{OWNER}/{REPO}/releases/latest")
     upload = rel.get("upload_url", "").split("{")[0]
     if not upload:
         print("не создан релиз")
@@ -54,7 +56,8 @@ def main() -> None:
 
     with open(exe, "rb") as fh:
         raw = fh.read()
-    req = urllib.request.Request(upload + "?name=" + urllib.parse.quote(os.path.basename(exe)),
+    asset = "Videoskachivatel-" + version + ".exe"
+    req = urllib.request.Request(upload + "?name=" + asset,
                                  data=raw, method="POST")
     req.add_header("Authorization", "Bearer " + token())
     req.add_header("Accept", "application/vnd.github+json")
