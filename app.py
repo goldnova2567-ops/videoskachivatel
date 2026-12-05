@@ -81,7 +81,21 @@ def main() -> int:
     parser.add_argument("--browser", choices=COOKIE_SOURCES[2:], help="Взять cookies из браузера")
     parser.add_argument("--info", action="store_true", help="Только показать варианты качества")
     parser.add_argument("--speed", type=int, default=0, help="Ограничить входящий трафик в КБ/с (0 — без ограничения)")
+    parser.add_argument("--install", help="Установить программу в указанную папку (без GUI)")
+    parser.add_argument("--uninstall", help="Удалить папку установки (безопасно, трогает только её)")
     args = parser.parse_args()
+
+    if args.uninstall:
+        from core.installer import run_uninstaller
+
+        return run_uninstaller(args.uninstall)
+
+    if args.install:
+        from core.installer import install
+
+        ok, message, path = install(args.install)
+        print(message)
+        return 0 if ok else 1
 
     if args.url:
         return run_cli(args)
