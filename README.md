@@ -8,7 +8,10 @@
 
 **Скачать готовый .exe:** https://github.com/goldnova2567-ops/videoskachivatel/releases/latest
 
-![Главное окно](скриншоты/exe_main_2.1.png)
+![Главное окно](скриншоты/exe_main_2.2.png)
+![Настройки по разделам](скриншоты/exe_history_2.2.png)
+![Очередь](скриншоты/exe_queue_2.2.png)
+![Установка](скриншоты/exe_install_2.2.png)
 
 ## Возможности
 
