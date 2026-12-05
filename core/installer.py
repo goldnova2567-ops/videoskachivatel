@@ -36,13 +36,15 @@ NEVER_ROOTS = ("USERPROFILE", "HOME")
 
 
 def default_install_dir() -> Path:
-    """Стандартный путь установки для всех.
+    """Стандартная папка установки.
 
-    Правило владельца машины: всё приложение живёт на F:\\AI. Если такого диска нет,
-    берём стандартную папку пользователя (%LOCALAPPDATA%).
+    Если в компьютере есть диск, кроме C:, предлагаем ставить на него, чтобы
+    приложение не мешало системному разделу. Иначе — папка пользователя.
     """
-    if Path("F:\\AI").exists():
-        return Path("F:\\AI\\12-Приложения") / APP_DIR_NAME
+    for letter in "DEFGH":
+        drive = Path(letter + ":\\")
+        if drive.exists():
+            return drive / APP_DIR_NAME
     local = os.environ.get("LOCALAPPDATA")
     if local:
         return Path(local) / APP_DIR_NAME
@@ -70,8 +72,8 @@ def normalize_install_path(text: str | Path | None) -> Path:
         if home and Path(home).resolve() == path.resolve():
             return (path / APP_DIR_NAME).resolve()
 
-    # «F:\AI» — тоже корень рабочей папки, приложение кладём в подпапку
-    if str(path).upper() in ("F:\\AI", "C:\\"):
+    # корень любого диска («C:\», «D:\») — приложение кладём в подпапку
+    if re.fullmatch(r"[A-Za-z]:\\", str(path)):
         return (path / APP_DIR_NAME).resolve()
     return path.resolve()
 
@@ -545,16 +547,14 @@ def run_uninstaller(target: str | Path) -> int:
 
 
 def system_requirements() -> str:
-    """Короткий текст требований — его показывают в «О программе» и в README."""
+    """Короткие требования — их показывают в окне установки и в «О программе»."""
     return (
         "Требования к системе\n"
-        "- Windows 10 или 11 (64-bit). На Windows 7/8 не проверялось.\n"
-        "- Свободно около 200 МБ на диске (сам файл ~75 МБ + ffmpeg внутри него).\n"
+        "- Windows 10 или 11, 64-бит.\n"
+        "- Свободное место: около 200 МБ для программы (видео — отдельно).\n"
         "- Оперативной памяти: 2 ГБ и больше.\n"
         "- Интернет для проверки ссылки и скачивания.\n"
-        "- Антивирус: Defender обычно не мешает; если блокирует — добавьте папку "
-        "программы в исключения.\n"
-        "- Python не нужен: готовый exe работает сам. Для сборки из кода нужен Python 3.10+."
+        "- Ничего дополнительно устанавливать не нужно: всё уже внутри exe."
     )
 
 
