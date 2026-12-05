@@ -33,6 +33,9 @@ from app import DATA_DIR
 history_backup = None
 if (DATA_DIR / "history.json").exists():
     history_backup = (DATA_DIR / "history.json").read_bytes()
+config_backup = None
+if (DATA_DIR / "config.json").exists():
+    config_backup = (DATA_DIR / "config.json").read_bytes()
 
 fail = []
 
@@ -61,22 +64,39 @@ else:
     print("снова:", app.pause_btn.cget("text"), "pause.is_set =", fake.pause.is_set())
     app.downloader = None
 
-# 3. Окно настроек: все новые элементы
+# 3. Окно настроек: каждый раздел рисуется отдельно и содержит свои элементы
 app.open_settings()
 app.root.update()
 time.sleep(0.5)
 app.root.update()
-for name in ("history_check", "history_limit_var", "speed_check", "speed_var",
-             "repo_var", "donate_var", "update_note", "log_link"):
-    if not hasattr(app, name):
-        fail.append(f"в настройках нет элемента {name}")
-print("темы:", list(app.settings_window.winfo_children()) and "есть")
-
-render_window(app.settings_window.winfo_id(), app.settings_window.winfo_width(),
-              app.settings_window.winfo_height(), str(SHOT / "settings_2.0.png"))
-print("окно настроек:", app.settings_window.winfo_width(), app.settings_window.winfo_height())
+need = {
+    "Внешний вид": ("scale_label",),
+    "История": ("history_check", "history_limit_var"),
+    "Очередь": ("queue_check",),
+    "Показ работы": ("logs_check",),
+    "Трафик": ("speed_check", "speed_var"),
+    "Обновление": ("update_note",),
+    "Установка": ("install_path_entry",),
+    "О программе": ("donate_var",),
+}
+for section, names in need.items():
+    app.set_section(section)
+    app.root.update()
+    time.sleep(0.3)
+    app.root.update()
+    for name in names:
+        if not hasattr(app, name):
+            fail.append(f"в разделе «{section}» нет элемента {name}")
+    render_window(app.settings_window.winfo_id(), app.settings_window.winfo_width(),
+                  app.settings_window.winfo_height(), str(SHOT / f"settings_{section}.png"))
+    print(f"раздел «{section}»:", app.settings_window.winfo_width(), "x", app.settings_window.winfo_height())
+if hasattr(app, "repo_var"):
+    fail.append("в разделе «Обновление» осталось поле репозитория (repo_var)")
 
 # 4. Лимит скорости: кнопки +/- меняют значение и сохраняют в конфиг
+app.set_section("Трафик")
+app.root.update()
+time.sleep(0.3)
 app.speed_check.select()
 app.speed_var.set("2000")
 app.adjust_speed(500)
@@ -86,15 +106,20 @@ if app.speed_var.get() != "2500":
 app.adjust_speed(-500)
 print("скорость после -:", app.speed_var.get())
 
-# 5. Проверка обновления без репозитория (без сети)
-app.repo_var.set("")
+# 5. Проверка обновления: репозиторий вшит, поле в настройках не нужно
+app.set_section("Обновление")
+app.root.update()
+time.sleep(0.3)
 app.check_for_update()
-for _ in range(40):
+for _ in range(60):
     app.root.update()
     time.sleep(0.1)
-    if "не настроены" in app.update_note.cget("text").lower():
+    note = app.update_note.cget("text")
+    if "Проверяю" not in note:
         break
 print("проверка обновления:", app.update_note.cget("text"))
+if "Проверяю" in app.update_note.cget("text"):
+    fail.append("проверка обновления не завершилась сообщением")
 
 # 6. «О программе» и «Донат»
 app.show_about()
@@ -106,6 +131,10 @@ about = [w for w in app.root.winfo_children() if isinstance(w, app_module.ctk.CT
 if about:
     render_window(about[0].winfo_id(), about[0].winfo_width(), about[0].winfo_height(),
                   str(SHOT / "about.png"))
+if not hasattr(app, "github_link"):
+    fail.append("в «О программе» нет ссылки на GitHub")
+else:
+    print("ссылка в «О программе»:", app.github_link.cget("text"))
 app.show_donate()
 app.root.update()
 time.sleep(0.4)
@@ -141,6 +170,8 @@ else:
         (DATA_DIR / "history.json").unlink()
     except Exception:
         pass
+if config_backup is not None:
+    (DATA_DIR / "config.json").write_bytes(config_backup)
 if fail:
     print("ПРОБЛЕМЫ:", fail)
     raise SystemExit(1)
