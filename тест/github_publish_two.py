@@ -1,18 +1,23 @@
 """Залить в релиз GitHub два файла: установщик и портабльный exe.
 
-usage: python тест/github_publish_two.py
+usage: python тест/github_publish_two.py [--version 2.3]
+Версия по умолчанию берётся из core/config.py (APP_VERSION).
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from core.config import APP_VERSION  # noqa: E402
+
 OWNER = "goldnova2567-ops"
 REPO = "videoskachivatel"
-VERSION = "2.2"
+VERSION = APP_VERSION
 
 
 def token() -> str:
@@ -60,19 +65,26 @@ def upload(upload_url: str, name: str, path: str) -> dict:
 
 
 def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--version", default=VERSION, help="Версия релиза (по умолчанию APP_VERSION)")
+    args = p.parse_args()
+    version = args.version
+
     root = os.path.dirname(os.path.abspath(__file__))
     dist = os.path.join(root, "..", "dist")
     files = {
-        f"Videoskachivatel-{VERSION}-setup.exe": os.path.join(dist, "Видеоскачиватель-2.2-установщик.exe"),
-        f"Videoskachivatel-{VERSION}-portable.exe": os.path.join(dist, "Видеоскачиватель-2.2-portable.exe"),
+        f"Videoskachivatel-{version}-setup.exe": os.path.join(dist, f"Видеоскачиватель-{version}-установщик.exe"),
+        f"Videoskachivatel-{version}-portable.exe": os.path.join(dist, f"Видеоскачиватель-{version}-portable.exe"),
     }
     for name, path in files.items():
+        if not os.path.isfile(path):
+            raise SystemExit(f"нет файла: {path}")
         print(name, os.path.getsize(path))
 
-    rel = api("GET", f"/repos/{OWNER}/{REPO}/releases/tags/v{VERSION}")
+    rel = api("GET", f"/repos/{OWNER}/{REPO}/releases/tags/v{version}")
     if not rel:
         rel = api("POST", f"/repos/{OWNER}/{REPO}/releases",
-                  {"tag_name": f"v{VERSION}", "name": f"v{VERSION}", "body": ""})
+                  {"tag_name": f"v{version}", "name": f"v{version}", "body": ""})
     upload_url = rel.get("upload_url", "").split("{")[0]
     if not upload_url:
         print("релиз не найден")
@@ -86,9 +98,9 @@ def main() -> None:
         upload(upload_url, name, path)
 
     body = (
-        f"**{VERSION}** — два файла:\n"
-        f"- `Videoskachivatel-{VERSION}-setup.exe` — установщик (выбор папки, ярлык, Uninstall.bat)\n"
-        f"- `Videoskachivatel-{VERSION}-portable.exe` — портабльный: запустил и работает\n"
+        f"**{version}** — два файла:\n"
+        f"- `Videoskachivatel-{version}-setup.exe` — установщик (выбор папки, ярлык, Uninstall.bat)\n"
+        f"- `Videoskachivatel-{version}-portable.exe` — портабльный: запустил и работает\n"
     )
     api("PATCH", f"/repos/{OWNER}/{REPO}/releases/{rel['id']}", {"body": body})
     print("готово")
