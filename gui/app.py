@@ -19,6 +19,7 @@ from core.history import add_record
 from core.palette import DEFAULT_THEME, theme_palette
 from core.probe import load_thumbnail, probe, quality_options
 from core.utils import friendly_error, human_duration, human_size
+from gui.install_dialog import InstallMixin
 from gui.queue_view import QueueMixin
 from gui.settings_window import SettingsMixin
 from gui.widgets import CosmosMixin, StyleMixin
@@ -36,7 +37,7 @@ def _active_probe():
     return probe
 
 
-class App(SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
+class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
     def __init__(self) -> None:
         from tkinter import filedialog
 
@@ -74,6 +75,7 @@ class App(SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.root.title(APP_NAME)
 
         self.build_ui()
+        self.maybe_ask_install()
         self.root.after(200, self.poll_jobs)
         self.root.after(900, self.twinkle)  # внутри есть проверка, нужны ли звёзды
 
@@ -394,6 +396,9 @@ class App(SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
                 self.update_queue_tracker()
             elif item[0] == "queue_repaint":
                 self.paint_row(item[1])
+            elif item[0] == "queue_reorder":
+                if getattr(self, "queue_active", False):
+                    self.render_queue()
             elif item[0] == "queue_tracker":
                 self.update_queue_tracker()
             elif item[0] == "queue_start":
@@ -414,6 +419,20 @@ class App(SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
                 if not any(entry["status"] == "качается" for entry in self.queue):
                     ready = sum(1 for entry in self.queue if entry["status"] == "готово")
                     self.set_status(f"Очередь закончена: готово {ready} из {len(self.queue)}")
+            elif item[0] == "install_result":
+                _, ok, message, path = item
+                self.set_status(message)
+                append_log(message)
+                if ok:
+                    self.set_status(
+                        f"Установлено в {path}. Теперь запускайте программу "
+                        f"через ярлык «Видеоскачиватель» на рабочем столе. "
+                        f"Это окно закроется через 3 секунды."
+                    )
+                    try:
+                        self.root.after(3000, self.root.destroy)
+                    except Exception:
+                        pass
             elif item[0] == "preview":
                 if item[1] == self.check_token:
                     self.show_preview(item[2])
