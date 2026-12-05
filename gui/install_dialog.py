@@ -10,6 +10,7 @@ import customtkinter as ctk
 from core.config import APP_NAME, APP_VERSION, load_config, save_config
 from core.installer import (
     default_install_dir,
+    display_install_path,
     install,
     is_installed,
     normalize_install_path,
