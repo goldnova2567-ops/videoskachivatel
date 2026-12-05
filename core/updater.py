@@ -418,6 +418,8 @@ def run_update(repo=None, app_dir=None) -> tuple[bool, str]:
     """Полная цепочка: проверка → скачивание zip → распаковка → установка. Ничего не запускает."""
     try:
         app_dir = Path(app_dir) if app_dir else app_root()
+        if getattr(sys, "frozen", False):
+            return update_exe(repo, app_dir)
         repo_text = str(repo or repo_from_config() or "").strip()
         parsed = parse_repo(repo_text)
         if not parsed:
@@ -453,6 +455,126 @@ def run_update(repo=None, app_dir=None) -> tuple[bool, str]:
         return (False, str(exc))
     except Exception as exc:
         return (False, f"Обновление не удалось: {exc}")
+
+
+# ---------------------------------------------------------------- exe (sys.frozen)
+MAX_EXE_SIZE = 120 * 1024 * 1024  # 120 МБ — больший exe не качаем
+MIN_EXE_SIZE = 5_000_000
+
+
+def find_exe_release(repo) -> dict:
+    """Ищет готовый exe: сначала assets последнего релиза, потом файл в теге/ветке."""
+    repo_full = _repo_arg(repo)
+    owner, name = repo_full.split("/")
+    urls = []
+
+    release = _http_json(f"https://api.github.com/repos/{repo_full}/releases/latest")
+    tag = ""
+    if isinstance(release, dict):
+        tag = str(release.get("tag_name") or "").strip()
+        for asset in release.get("assets") or []:
+            if not isinstance(asset, dict):
+                continue
+            aname = str(asset.get("name") or "")
+            if aname.lower().endswith(".exe"):
+                urls.append(str(asset.get("browser_download_url") or ""))
+
+    for where in (tag, "main", "master"):
+        if not where:
+            continue
+        for sub in ("dist", "release", ""):
+            urls.append(
+                f"https://github.com/{owner}/{name}/raw/{where}/"
+                + (f"{sub}/" if sub else "") + "Видеоскачиватель.exe"
+            )
+
+    urls = [u for u in urls if u]
+    if not urls:
+        raise UpdaterError("На GitHub нет готового exe-файла: выложи Видеоскачиватель.exe в релиз.")
+    return {"version": _clean_tag(tag), "tag": tag or None, "urls": urls}
+
+
+def download_exe(urls: list[str], dest_path) -> Path:
+    """Скачивает exe и проверяет, что это настоящий Windows-файл (MZ + размер)."""
+    dest = Path(dest_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    last_error = None
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=NET_TIMEOUT) as resp:
+                declared = resp.headers.get("Content-Length")
+                if declared and declared.isdigit() and int(declared) > MAX_EXE_SIZE:
+                    raise UpdaterError(f"exe слишком большой ({_size_text(int(declared))}).")
+                with dest.open("wb") as fh:
+                    total = 0
+                    while True:
+                        chunk = resp.read(CHUNK)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > MAX_EXE_SIZE:
+                            raise UpdaterError(f"exe больше {_size_text(MAX_EXE_SIZE)}. Обновление отменено.")
+                        fh.write(chunk)
+            if total >= MIN_EXE_SIZE:
+                with dest.open("rb") as fh:
+                    if fh.read(2) != b"MZ":
+                        raise UpdaterError("Скачанный файл не похож на exe (нет подписи MZ).")
+                return dest
+            raise UpdaterError(f"Скачан слишком маленький файл ({_size_text(total)}).")
+        except UpdaterError:
+            last_error = UpdaterError(f"Не подходит {url}")
+            continue
+        except Exception as exc:
+            last_error = _friendly_http(exc, url)
+            continue
+    raise last_error or UpdaterError("Не удалось скачать exe.")
+
+
+def update_exe(repo=None, app_dir=None) -> tuple[bool, str]:
+    """Обновление замороженного exe: резервная копия старого, замена, перезапуск."""
+    try:
+        if not getattr(sys, "frozen", False):
+            return (False, "Это не exe-сборка: обновляем только .py-код (обычное обновление).")
+        app = Path(app_dir) if app_dir else app_root()
+        old_exe = Path(sys.executable)
+        if not old_exe.is_file():
+            return (False, "Не нашли текущий exe — обновление отменено.")
+
+        repo_text = str(repo or repo_from_config() or "").strip()
+        parsed = parse_repo(repo_text)
+        if not parsed:
+            return (False, "Обновления не настроены: пустой ключ `github_repo` в настройках.")
+        info = find_exe_release(parsed)
+        if _version_tuple(info["version"]) <= _version_tuple(APP_VERSION):
+            return (False, f"Обновлений нет: у вас {APP_VERSION}, на GitHub {info['version'] or '—'}.")
+
+        tmp = DATA_DIR / "_update"
+        tmp.mkdir(parents=True, exist_ok=True)
+        new_exe = tmp / f"Видеоскачиватель-{info['version']}.exe"
+        append_log(f"Обновление exe: проверяю {parsed[0]}/{parsed[1]}, версия {info['version']}")
+        new_exe = download_exe(info["urls"], new_exe)
+
+        backup_dir = DATA_DIR / "Архив" / f"{APP_VERSION}-backup-{_now_date()}" / "exe"
+        try:
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(old_exe, backup_dir / "Видеоскачиватель.exe")
+        except Exception as exc:
+            return (False, f"Не удалось сохранить резервную копию старого exe: {exc}")
+
+        from core.installer import schedule_restart
+        ok, msg = schedule_restart(new_exe, old_exe)
+        if ok:
+            msg = (
+                f"Обновление {APP_VERSION} -> {info['version']} готово: exe скачан и проверен, "
+                f"старая версия в {backup_dir}. Приложение закроется и запустится новая версия."
+            )
+        append_log(f"Обновление exe: {msg}")
+        return (ok, msg)
+    except UpdaterError as exc:
+        return (False, str(exc))
+    except Exception as exc:
+        return (False, f"Обновление exe не удалось: {exc}")
 
 
 # ---------------------------------------------------------------- CLI
