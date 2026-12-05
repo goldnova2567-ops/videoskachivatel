@@ -4,8 +4,11 @@
 папку (stage), заменяем только .py-файлы. НИЧЕГО из скачанного не запускается.
 exe, data, Скачанное и Архив не трогаем.
 
-Репозиторий берётся из config.json, ключ `github_repo` (вид "владелец/имя").
-Если ключ пуст — сообщаем, что обновления не настроены.
+Репозиторий релизов вшит в код (core/config.py, `GITHUB_REPO`). Ключ `github_repo`
+в config.json остаётся только как запасной вариант — в интерфейсе его больше нет.
+
+Сравнивается APP_VERSION с версией на GitHub: если на GitHub выше — обновляемся,
+иначе говорим, что версия актуальная.
 
 CLI:
     python -m core.updater --check
@@ -28,9 +31,9 @@ import zipfile
 from pathlib import Path
 
 try:
-    from core.config import APP_VERSION, DATA_DIR, append_log, load_config, app_root
+    from core.config import APP_VERSION, DATA_DIR, GITHUB_REPO, append_log, load_config, app_root
 except ImportError:  # запуск файла напрямую из папки core/
-    from config import APP_VERSION, DATA_DIR, append_log, load_config, app_root
+    from config import APP_VERSION, DATA_DIR, GITHUB_REPO, append_log, load_config, app_root
 
 # ---------------------------------------------------------------- пределы
 NET_TIMEOUT = 25                      # секунд на сетевой запрос
@@ -62,7 +65,7 @@ def _friendly_http(exc: Exception, url: str) -> UpdaterError:
     if isinstance(exc, urllib.error.HTTPError):
         code = exc.code
         if code == 404:
-            return UpdaterError("Репозиторий не найден (404). Проверьте `github_repo` в настройках.")
+            return UpdaterError("Репозиторий не найден (404). Проверьте, выложен ли релиз на GitHub.")
         if code == 403:
             return UpdaterError("GitHub ограничил запросы (403). Подождите минутку и повторите.")
         if code in (500, 502, 503, 504):
@@ -124,9 +127,17 @@ def parse_repo(text: str) -> tuple[str, str] | None:
 
 
 def repo_from_config() -> str:
-    """Значение `github_repo` из config.json."""
+    """Репозиторий релизов: вшитый GITHUB_REPO, если в config.json нет запасного ключа."""
     cfg = load_config()
-    return str(cfg.get("github_repo", "") or "").strip()
+    return str(cfg.get("github_repo", "") or "").strip() or GITHUB_REPO
+
+
+def github_url() -> str:
+    """Полная ссылка на репозиторий обновлений — для показа в интерфейсе."""
+    parsed = parse_repo(repo_from_config())
+    if not parsed:
+        return GITHUB_URL
+    return f"https://github.com/{parsed[0]}/{parsed[1]}"
 
 
 def _repo_arg(repo) -> str:
@@ -396,18 +407,15 @@ def install_from_stage(stage_dir, app_dir) -> tuple[bool, str]:
 def check_update(repo=None) -> tuple[bool, str, str]:
     """(есть_новое, удалённая_версия, сообщение). Ничего не устанавливает."""
     try:
-        repo_text = str(repo or repo_from_config() or "").strip()
+        repo_text = str(repo or repo_from_config() or GITHUB_REPO).strip()
         parsed = parse_repo(repo_text)
         if not parsed:
-            if not repo_text:
-                return (False, "", "Обновления не настроены: в настройках пустой ключ `github_repo`. "
-                                   "Укажите репозиторий вида «владелец/имя».")
             return (False, "", f"Неправильно указан репозиторий: «{repo_text}». Нужен вид «владелец/имя».")
         info = latest_version(parsed)
         remote = info["version"]
         if _version_tuple(remote) > _version_tuple(APP_VERSION):
             return (True, remote, f"Есть новая версия {remote} (у вас {APP_VERSION}). Можно обновиться.")
-        return (False, remote, f"Обновлений нет: у вас {APP_VERSION}, на GitHub {remote}.")
+        return (False, remote, f"Версия актуальная: у вас {APP_VERSION}, на GitHub {remote}.")
     except UpdaterError as exc:
         return (False, "", str(exc))
     except Exception as exc:
@@ -420,17 +428,15 @@ def run_update(repo=None, app_dir=None) -> tuple[bool, str]:
         app_dir = Path(app_dir) if app_dir else app_root()
         if getattr(sys, "frozen", False):
             return update_exe(repo, app_dir)
-        repo_text = str(repo or repo_from_config() or "").strip()
+        repo_text = str(repo or repo_from_config() or GITHUB_REPO).strip()
         parsed = parse_repo(repo_text)
         if not parsed:
-            if not repo_text:
-                return (False, "Обновления не настроены: пустой ключ `github_repo` в настройках.")
             return (False, f"Неправильно указан репозиторий: «{repo_text}». Нужен вид «владелец/имя».")
 
         info = latest_version(parsed)
         remote = info["version"]
         if _version_tuple(remote) <= _version_tuple(APP_VERSION):
-            return (False, f"Обновлений нет: у вас {APP_VERSION}, на GitHub {remote}.")
+            return (False, f"Версия актуальная: у вас {APP_VERSION}, на GitHub {remote}.")
 
         tmp_dir = DATA_DIR / "_update"
         tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -463,7 +469,10 @@ MIN_EXE_SIZE = 5_000_000
 
 
 def find_exe_release(repo) -> dict:
-    """Ищет готовый exe: сначала assets последнего релиза, потом файл в теге/ветке."""
+    """Ищет готовый exe: сначала assets последнего релиза, потом файл в теге/ветке.
+
+    Из нескольких ассетов берём портабльный (`*-portable.exe`), а не установщик.
+    """
     repo_full = _repo_arg(repo)
     owner, name = repo_full.split("/")
     urls = []
@@ -472,12 +481,11 @@ def find_exe_release(repo) -> dict:
     tag = ""
     if isinstance(release, dict):
         tag = str(release.get("tag_name") or "").strip()
-        for asset in release.get("assets") or []:
-            if not isinstance(asset, dict):
-                continue
-            aname = str(asset.get("name") or "")
-            if aname.lower().endswith(".exe"):
-                urls.append(str(asset.get("browser_download_url") or ""))
+        assets = [a for a in (release.get("assets") or []) if isinstance(a, dict)]
+        exe_assets = [a for a in assets if str(a.get("name") or "").lower().endswith(".exe")]
+        portable = [a for a in exe_assets if "portable" in str(a.get("name") or "").lower()]
+        for asset in portable + exe_assets:
+            urls.append(str(asset.get("browser_download_url") or ""))
 
     for where in (tag, "main", "master"):
         if not where:
@@ -541,13 +549,13 @@ def update_exe(repo=None, app_dir=None) -> tuple[bool, str]:
         if not old_exe.is_file():
             return (False, "Не нашли текущий exe — обновление отменено.")
 
-        repo_text = str(repo or repo_from_config() or "").strip()
+        repo_text = str(repo or repo_from_config() or GITHUB_REPO).strip()
         parsed = parse_repo(repo_text)
         if not parsed:
-            return (False, "Обновления не настроены: пустой ключ `github_repo` в настройках.")
+            return (False, f"Неправильно указан репозиторий: «{repo_text}». Нужен вид «владелец/имя».")
         info = find_exe_release(parsed)
         if _version_tuple(info["version"]) <= _version_tuple(APP_VERSION):
-            return (False, f"Обновлений нет: у вас {APP_VERSION}, на GitHub {info['version'] or '—'}.")
+            return (False, f"Версия актуальная: у вас {APP_VERSION}, на GitHub {info['version'] or '—'}.")
 
         tmp = DATA_DIR / "_update"
         tmp.mkdir(parents=True, exist_ok=True)
@@ -584,7 +592,7 @@ def main(argv=None) -> int:
         description="Обновление Видеоскачивателя с GitHub (zip, без запуска).",
     )
     parser.add_argument("--check", action="store_true", help="Проверить, есть ли новая версия")
-    parser.add_argument("--repo", help="Репозиторий вида владелец/имя (иначе из config.json)")
+    parser.add_argument("--repo", help="Репозиторий вида владелец/имя (по умолчанию — вшитый GITHUB_REPO)")
     parser.add_argument("--install", action="store_true", help="Установить обновление")
     parser.add_argument("--app-dir", help="Папка приложения (по умолчанию — папка проекта)")
     args = parser.parse_args(argv)
