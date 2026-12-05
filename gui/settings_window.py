@@ -8,11 +8,11 @@ import threading
 
 import customtkinter as ctk
 
-from core.config import APP_VERSION, DATA_DIR, app_root, load_config, save_config
+from core.config import APP_VERSION, DATA_DIR, GITHUB_URL, app_root, load_config, save_config
 from core.history import history_stats
 from core.installer import default_install_dir, display_install_path, is_installed, system_requirements
 from core.palette import THEMES, normalize_theme, theme_palette
-from core.updater import check_update, run_update
+from core.updater import check_update, github_url, repo_from_config, run_update
 from gui.dialogs import fit_to_content, make_dialog
 from gui.history_window import show_history_window
 
@@ -230,13 +230,10 @@ class SettingsMixin:
     # --- раздел «Обновление»
 
     def _render_update(self, cfg, palette, content) -> None:
-        repo_row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
-        repo_row.pack(fill="x", padx=10, pady=(8, 4))
-        self.repo_var = ctk.CTkEntry(repo_row, height=self.s(30), fg_color=palette["card"],
-                                     border_color=palette["border"], text_color=palette["text"],
-                                     placeholder_text="владелец/репозиторий (например, dimon/video-downloader)")
-        self.repo_var.insert(0, cfg.get("github_repo", ""))
-        self.repo_var.pack(side="left", fill="x", expand=True, padx=8, pady=6)
+        head = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
+        head.pack(fill="x", padx=10, pady=(8, 4))
+        ctk.CTkLabel(head, text="Релизы: " + GITHUB_URL, font=self.font(10),
+                     text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10, pady=(6, 2))
 
         update_row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
         update_row.pack(fill="x", padx=10, pady=(0, 4))
@@ -246,8 +243,9 @@ class SettingsMixin:
         ctk.CTkButton(update_row, text="Обновить", width=self.s(110), height=self.s(32), corner_radius=8,
                       fg_color=palette["accent"], hover_color=palette["accent_soft"], text_color="#ffffff",
                       font=self.font(11, True), command=self.do_update).pack(side="left", padx=6, pady=6)
-        self.update_note = ctk.CTkLabel(content, text="Обновление скачивает только код (app.py, core, gui), "
-                                                     "старая версия сохраняется в «Архив».",
+        self.update_note = ctk.CTkLabel(content, text="Сравнивается версия в программе и версия на GitHub. "
+                                                     "Если на GitHub новее — обновляемся, иначе версия актуальная. "
+                                                     "Старая копия сохраняется в «Архив».",
                                          font=self.font(10), text_color=palette["muted"], justify="left",
                                          wraplength=self.s(400))
         self.update_note.pack(fill="x", padx=10)
@@ -340,6 +338,9 @@ class SettingsMixin:
         ctk.CTkButton(row, text="Донат", width=self.s(110), height=self.s(32), corner_radius=8,
                       fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
                       font=self.font(11), command=self.show_donate).pack(side="left", padx=6, pady=6)
+        ctk.CTkButton(row, text="GitHub", width=self.s(110), height=self.s(32), corner_radius=8,
+                      fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
+                      font=self.font(11), command=self.open_github).pack(side="left", padx=6, pady=6)
 
         donate_row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
         donate_row.pack(fill="x", padx=10, pady=(0, 6))
@@ -353,8 +354,19 @@ class SettingsMixin:
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
         ctk.CTkLabel(content, text=f"Версия {APP_VERSION}. Данные: {DATA_DIR}", font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
+        ctk.CTkLabel(content, text="Релизы и исходный код: " + github_url(), font=self.font(10),
+                     text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
 
     # --- службы
+
+    def open_github(self) -> None:
+        """Открывает страницу релизов в браузере."""
+        url = github_url()
+        try:
+            os.startfile(url)
+            self.set_status(f"Открыл репозиторий: {url}")
+        except Exception as exc:
+            self.set_status(f"Не открыл ссылку: {exc}")
 
     def open_log(self) -> None:
         path = DATA_DIR / "log.txt"
@@ -441,8 +453,6 @@ class SettingsMixin:
                 cfg["speed_limit_kb"] = max(0, int(float(self.speed_var.get() or 0)))
             except Exception:
                 cfg["speed_limit_kb"] = 0
-        if self._alive(getattr(self, "repo_var", None)):
-            cfg["github_repo"] = self.repo_var.get().strip()
         if self._alive(getattr(self, "donate_var", None)):
             cfg["donate_url"] = self.donate_var.get().strip()
         if self._alive(getattr(self, "logs_check", None)):
@@ -452,8 +462,8 @@ class SettingsMixin:
         save_config(cfg)
         return cfg
     def check_for_update(self) -> None:
-        cfg = self.save_settings()
-        repo = cfg.get("github_repo", "")
+        self.save_settings()
+        repo = repo_from_config()
         if self._alive(getattr(self, "update_note", None)):
             self.update_note.configure(text="Проверяю обновление на GitHub…")
         else:
@@ -469,11 +479,8 @@ class SettingsMixin:
         threading.Thread(target=worker, daemon=True).start()
 
     def do_update(self) -> None:
-        cfg = self.save_settings()
-        repo = cfg.get("github_repo", "")
-        if not repo:
-            self.set_status("Сначала укажи репозиторий GitHub в поле «Обновление»")
-            return
+        self.save_settings()
+        repo = repo_from_config()
         if self._alive(getattr(self, "update_note", None)):
             self.update_note.configure(text="Скачиваю обновление…")
         else:
@@ -513,6 +520,17 @@ class SettingsMixin:
         self.about_label = about_label
         ctk.CTkLabel(window, text=self._requirements_text(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(380)).pack(fill="x", padx=14)
+
+        url = github_url()
+        link = ctk.CTkLabel(window, text="Релизы и исходный код: " + url,
+                            font=("Segoe UI", max(9, int(11 * self.scale)), "underline"),
+                            text_color=palette["accent"], justify="left", wraplength=self.s(380))
+        link.pack(fill="x", padx=14, pady=(6, 4))
+        self.github_link = link
+        link.bind("<Button-1>", lambda _event: self.open_github())
+        ctk.CTkLabel(window, text="Нажми на ссылку — откроется страница с релизами.",
+                     font=self.font(10), text_color=palette["muted"], justify="left",
+                     wraplength=self.s(380)).pack(fill="x", padx=14)
         fit_to_content(self, window, self.s(420))
     def show_donate(self) -> None:
         palette = theme_palette(self.theme)
