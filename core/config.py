@@ -10,7 +10,12 @@ import time
 from pathlib import Path
 
 APP_NAME = "Видеоскачиватель"
-APP_VERSION = "2.2"
+APP_VERSION = "2.3"
+
+# Релизы всегда лежат в одном репозитории — он вшит в код, поле в настройках не нужен.
+# Обновление: сравниваем APP_VERSION с версией на GitHub; если на GitHub выше — обновляемся.
+GITHUB_REPO = "goldnova2567-ops/videoskachivatel"
+GITHUB_URL = f"https://github.com/{GITHUB_REPO}"
 
 # Поддерживаемые варианты качества: имя → выражение формата yt-dlp.
 QUALITY_FORMATS = {
