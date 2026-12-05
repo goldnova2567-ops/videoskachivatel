@@ -1,0 +1,4 @@
+# Netscape HTTP Cookie File
+# Пример формата. Реальные cookies экспортируют из браузера
+# (расширение "Get cookies.txt LOCALLY" или аналогичное).
+vk.com	FALSE	/	FALSE	0	test_cookie	1
