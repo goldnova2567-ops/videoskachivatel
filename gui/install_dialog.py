@@ -124,6 +124,25 @@ class InstallMixin:
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def install_here(self) -> None:
+        """Установка прямо из раздела «Установка» настроек (с кнопкой «Обзор…»)."""
+        entry = getattr(self, "install_path_entry", None)
+        raw = entry.get() if entry is not None else ""
+        target = normalize_install_path(raw or default_install_dir())
+        if getattr(self, "install_busy", False):
+            return
+        self.install_busy = True
+        self.set_status(f"Устанавливаю в {display_install_path(target)}…")
+
+        def worker() -> None:
+            try:
+                ok, message, path = install(str(target))
+            except Exception as exc:
+                ok, message, path = False, f"Установка не прошла: {exc}", target
+            self.jobs.put(("install_result", ok, message, str(path)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def do_uninstall(self) -> None:
         ok, message = uninstall()
         self.set_status(message)
