@@ -1,8 +1,4 @@
-"""Скриншоты интерфейса Видеоскачивателя 2.2 для GitHub.
-
-Запускает реальный exe (окно установки + главное окно), затем снимает
-настройки и очередь из GUI-кода (тот же интерфейс 2.2).
-"""
+"""Скриншоты интерфейса 2.2: главное окно — из exe, остальные — из GUI-кода."""
 from __future__ import annotations
 
 import ctypes
@@ -17,10 +13,8 @@ from PIL import ImageGrab
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / "скриншоты"
-OUT.mkdir(exist_ok=True)
 EXE = ROOT / "dist" / "Видеоскачиватель.exe"
 CFG = ROOT / "data" / "config.json"
-
 u = ctypes.windll.user32
 
 
@@ -28,18 +22,51 @@ class RECT(ctypes.Structure):
     _fields_ = [("l", ctypes.c_long), ("t", ctypes.c_long), ("r", ctypes.c_long), ("b", ctypes.c_long)]
 
 
-CB = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+def rect_of(hwnd):
+    target = u.GetParent(hwnd) or hwnd
+    r = RECT()
+    u.GetWindowRect(target, ctypes.byref(r))
+    return (r.l, r.t, r.r, r.b)
 
 
-def find(title: str):
+def pump(root, sec=1.0):
+    end = time.time() + sec
+    while time.time() < end:
+        root.update()
+        time.sleep(0.03)
+
+
+def place(win, x, y):
+    win.geometry(f"{win.winfo_reqwidth()}x{win.winfo_reqheight()}+{x}+{y}")
+
+
+def save(name, win):
+    box = rect_of(win.winfo_id())
+    img = ImageGrab.grab(bbox=box)
+    p = OUT / name
+    img.save(p)
+    print(name, img.size, p.stat().st_size)
+
+
+def main():
+    subprocess.run(["taskkill", "/F", "/IM", "Видеоскачиватель.exe"], capture_output=True)
+    time.sleep(2)
+    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    cfg["install_asked"] = True
+    cfg["queue_enabled"] = False
+    CFG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    proc = subprocess.Popen([str(EXE)])
+    time.sleep(12)
     best = None
+    CB = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
     def cb(hwnd, data):
         nonlocal best
         if u.IsWindowVisible(hwnd):
             buf = ctypes.create_unicode_buffer(256)
             u.GetWindowTextW(hwnd, buf, 256)
-            if buf.value == title:
+            if buf.value == "Видеоскачиватель":
                 r = RECT()
                 u.GetWindowRect(hwnd, ctypes.byref(r))
                 area = (r.r - r.l) * (r.b - r.t)
@@ -48,59 +75,31 @@ def find(title: str):
         return True
 
     u.EnumWindows(CB(cb), 0)
-    return best
-
-
-def pump(root, seconds=1.2):
-    end = time.time() + seconds
-    while time.time() < end:
-        root.update()
-        time.sleep(0.05)
-
-
-def shot(name, found):
-    if not found:
-        print("MISS", name)
-        return
-    img = ImageGrab.grab(bbox=found[1])
-    path = OUT / name
-    img.save(path)
-    print(name, img.size, path.stat().st_size)
-
-
-def kill_exe():
+    if best:
+        w, h = best[1][2] - best[1][0], best[1][3] - best[1][1]
+        u.MoveWindow(best[0], 1450, 60, w, h, True)
+        time.sleep(2)
+        r = RECT()
+        u.GetWindowRect(best[0], ctypes.byref(r))
+        img = ImageGrab.grab(bbox=(r.l, r.t, r.r, r.b))
+        img.save(OUT / "exe_main_2.2.png")
+        print("exe_main_2.2.png", img.size, (OUT / "exe_main_2.2.png").stat().st_size)
+    proc.kill()
     subprocess.run(["taskkill", "/F", "/IM", "Видеоскачиватель.exe"], capture_output=True)
     time.sleep(2)
 
+    import gui.install_dialog as idlg
 
-def exe_part():
-    cfg = json.loads(CFG.read_text(encoding="utf-8"))
+    made = []
+    orig = idlg.make_dialog
+
+    def traced(app, *a, **k):
+        w = orig(app, *a, **k)
+        made.append(w)
+        return w
+
+    idlg.make_dialog = traced
     cfg["install_asked"] = False
-    cfg["queue_enabled"] = False
-    CFG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    proc = subprocess.Popen([str(EXE)])
-    time.sleep(12)
-
-    inst = find("Установка Видеоскачивателя")
-    if inst:
-        u.MoveWindow(inst[0], 1500, 700, 640, 560, True)
-        time.sleep(2)
-        shot("exe_install_2.2.png", find("Установка Видеоскачивателя"))
-
-    main = find("Видеоскачиватель")
-    if main:
-        u.MoveWindow(main[0], 1450, 60, 1010, 1100, True)
-        time.sleep(2)
-        shot("exe_main_2.2.png", find("Видеоскачиватель"))
-
-    proc.kill()
-    kill_exe()
-    print("exe closed")
-
-
-def app_part():
-    cfg = json.loads(CFG.read_text(encoding="utf-8"))
     cfg["queue_enabled"] = True
     CFG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -108,18 +107,31 @@ def app_part():
 
     app = App()
     pump(app.root, 2.0)
-    u.MoveWindow(find("Видеоскачиватель")[0], 1450, 60, 1010, 1100, True)
+
+    if made:
+        dlg = made[-1]
+        pump(app.root, 1.0)
+        place(dlg, 1550, 700)
+        pump(app.root, 1.0)
+        save("exe_install_2.2.png", dlg)
+        dlg.destroy()
+        pump(app.root, 0.5)
+
+    app.root.geometry("994x1060+1450+60")
     pump(app.root, 1.0)
 
     app.open_settings()
-    pump(app.root, 1.5)
-    app.set_section("История")
-    pump(app.root, 1.5)
-    s = find("Настройки")
-    if s:
-        u.MoveWindow(s[0], 1450, 200, 660, 620, True)
-        time.sleep(1.5)
-        shot("exe_settings_2.2.png", find("Настройки"))
+    pump(app.root, 1.2)
+    app.settings_section = "История"
+    app.render_settings()
+    pump(app.root, 1.2)
+    app.settings_window.geometry(
+        f"{app.settings_window.winfo_reqwidth()}x{app.settings_window.winfo_reqheight()}+1550+200"
+    )
+    pump(app.root, 1.0)
+    save("exe_settings_2.2.png", app.settings_window)
+    app.settings_window.destroy()
+    pump(app.root, 0.5)
 
     app.show_queue_view()
     for title, status, label, pct in (
@@ -130,23 +142,21 @@ def app_part():
         app.queue.append({
             "url": "https://vk.com/video-114734479_456244958", "id": "",
             "title": title, "label": label, "fmt": "max", "bytes": 240_000_000,
-            "height": 1080, "duration": 300, "status": status,
-            "status_text": status, "percent": pct,
-            "done": int(pct * 2_400_000), "total": 240_000_000,
+            "height": 1080, "duration": 300, "status": status, "status_text": status,
+            "percent": pct, "done": int(pct * 2_400_000), "total": 240_000_000,
             "path": "", "thumb": None, "thumb_image": None, "widgets": None,
             "audio": False, "playlist": False,
         })
     app.render_queue()
     pump(app.root, 1.5)
-    shot("exe_queue_2.2.png", find("Видеоскачиватель"))
+    save("exe_queue_2.2.png", app.root)
 
     app.root.destroy()
+    cfg["install_asked"] = True
     cfg["queue_enabled"] = False
     CFG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     print("done")
 
 
 if __name__ == "__main__":
-    kill_exe()
-    exe_part()
-    app_part()
+    main()
