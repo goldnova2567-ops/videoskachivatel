@@ -75,7 +75,8 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.root.title(APP_NAME)
 
         self.build_ui()
-        self.maybe_ask_install()
+        # Установка — отдельная программа (установщик). Сама portable-версия
+        # ни о чём не спрашивает: она работает там, где лежит.
         self.root.after(200, self.poll_jobs)
         self.root.after(900, self.twinkle)  # внутри есть проверка, нужны ли звёзды
 
