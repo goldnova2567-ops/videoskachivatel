@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "Видеоскачиватель"
-APP_VERSION = "2.1"
+APP_VERSION = "2.2"
 
 # Поддерживаемые варианты качества: имя → выражение формата yt-dlp.
 QUALITY_FORMATS = {
