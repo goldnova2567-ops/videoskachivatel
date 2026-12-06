@@ -1,4 +1,4 @@
-"""Окно настроек с разделами (табами): внешний вид, история, очередь, показ работы,
+"""Окно настроек с разделами (табами): внешний вид, история, очередь, отображение логов,
 трафик, обновление, установка, «О программе»."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from core.history import history_stats
 from core.installer import default_install_dir, display_install_path, is_installed, system_requirements
 from core.palette import THEMES, normalize_theme, theme_palette
 from core.updater import check_update, github_url, repo_from_config, run_update
-from gui.dialogs import fit_to_content, make_dialog
+from gui.dialogs import fit_to_content, make_dialog, set_titlebar_color, ensure_window_visible
 from gui.history_window import show_history_window
 
 STEP_KB = 500  # насколько менять лимит скорости кнопками +/-
@@ -22,7 +22,7 @@ SECTIONS = (
     "Внешний вид",
     "История",
     "Очередь",
-    "Показ работы",
+    "Отображение логов",
     "Трафик",
     "Обновление",
     "Установка",
@@ -37,12 +37,14 @@ class SettingsMixin:
 
     def open_settings(self) -> None:
         if self.settings_window is not None and self.settings_window.winfo_exists():
+            ensure_window_visible(self.settings_window)
             self.render_settings()
             return
 
         window = make_dialog(self, "Настройки", self.s(460), self.s(520))
         self.settings_window = window
         self.render_settings()
+        ensure_window_visible(window)
 
     # --- бар разделов
 
@@ -75,10 +77,16 @@ class SettingsMixin:
 
         self.render_section(self.settings_section)
         fit_to_content(self, window, self.s(430))
+        set_titlebar_color(window, palette.get("mode", "dark") == "dark")
+        ensure_window_visible(window)
 
     def set_section(self, name: str) -> None:
         self.settings_section = name
         self.render_section(name)
+        window = self.settings_window
+        if window is not None and window.winfo_exists():
+            fit_to_content(self, window, self.s(430))
+            ensure_window_visible(window)
 
     def render_section(self, name: str) -> None:
         """Уничтожает содержимое ниже бара и рисует только выбранный раздел."""
@@ -94,7 +102,7 @@ class SettingsMixin:
             "Внешний вид": self._render_appearance,
             "История": self._render_history,
             "Очередь": self._render_queue,
-            "Показ работы": self._render_logs,
+            "Отображение логов": self._render_logs,
             "Трафик": self._render_traffic,
             "Обновление": self._render_update,
             "Установка": self._render_install,
@@ -176,7 +184,7 @@ class SettingsMixin:
                                    "Ссылки качаются одна за другой в лучшем качестве.",
                      font=self.font(10), text_color=palette["muted"], justify="left",
                      wraplength=self.s(380)).pack(fill="x", padx=10)
-    # --- раздел «Показ работы»
+    # --- раздел «Отображение логов»
 
     def _render_logs(self, cfg, palette, content) -> None:
         self.logs_check = ctk.CTkCheckBox(content, text="Показывать логи в самом приложении",
@@ -332,14 +340,6 @@ class SettingsMixin:
                       fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
                       font=self.font(11), command=self.open_github).pack(side="left", padx=6, pady=6)
 
-        donate_row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
-        donate_row.pack(fill="x", padx=10, pady=(0, 6))
-        self.donate_var = ctk.CTkEntry(donate_row, height=self.s(30), fg_color=palette["card"],
-                                       border_color=palette["border"], text_color=palette["text"],
-                                       placeholder_text="ссылка для доната (можно добавить позже)")
-        self.donate_var.insert(0, cfg.get("donate_url", ""))
-        self.donate_var.pack(side="left", fill="x", expand=True, padx=8, pady=6)
-
         ctk.CTkLabel(content, text=self._requirements_text(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
         ctk.CTkLabel(content, text=f"Версия {APP_VERSION}. Данные: {DATA_DIR}", font=self.font(10),
@@ -441,8 +441,6 @@ class SettingsMixin:
                 cfg["speed_limit_kb"] = max(0, int(float(self.speed_var.get() or 0)))
             except Exception:
                 cfg["speed_limit_kb"] = 0
-        if self._alive(getattr(self, "donate_var", None)):
-            cfg["donate_url"] = self.donate_var.get().strip()
         if self._alive(getattr(self, "logs_check", None)):
             cfg["show_logs"] = bool(self.logs_check.get())
         if self._alive(getattr(self, "queue_check", None)):
@@ -486,7 +484,7 @@ class SettingsMixin:
 
     def show_about(self) -> None:
         palette = theme_palette(self.theme)
-        window = make_dialog(self, "О программе", self.s(420), self.s(340))
+        window = make_dialog(self, "О программе", self.s(440), self.s(360))
         self.about_window = window
         text = (
             f"Видеоскачиватель, версия {APP_VERSION} — простая программа, которая качает "
@@ -500,15 +498,18 @@ class SettingsMixin:
             "они будут качаться одна за другой в лучшем качестве.\n\n"
             "Настройки, журнал скачиваний и лог работы — в папке data рядом с программой."
         )
-        ctk.CTkLabel(window, text="О программе", font=self.font(16, True),
+        ctk.CTkLabel(window, text="О программе", font=self.font(18, True),
                      text_color=palette["text"]).pack(fill="x", padx=14, pady=(12, 6))
-        about_label = ctk.CTkLabel(window, text=text, font=self.font(11), text_color=palette["text"],
-                                   justify="left", wraplength=self.s(380))
-        about_label.pack(fill="x", padx=14, pady=(0, 6))
+        panel = ctk.CTkFrame(window, corner_radius=10, fg_color=palette["inner"])
+        panel.pack(fill="both", expand=True, padx=14, pady=(0, 6))
+        about_label = ctk.CTkLabel(panel, text=text, font=self.font(12), text_color=palette["text"],
+                                   justify="left", wraplength=self.s(390))
+        about_label.pack(fill="x", padx=12, pady=10)
         self.about_label = about_label
-        ctk.CTkLabel(window, text=self._requirements_text(), font=self.font(10),
-                     text_color=palette["muted"], justify="left", wraplength=self.s(380)).pack(fill="x", padx=14)
-        fit_to_content(self, window, self.s(420))
+        ctk.CTkLabel(window, text=self._requirements_text(), font=self.font(11),
+                     text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=14)
+        fit_to_content(self, window, self.s(440))
+
     def show_donate(self) -> None:
         palette = theme_palette(self.theme)
         cfg = load_config()
@@ -530,9 +531,9 @@ class SettingsMixin:
 
             window.bind("<Button-1>", lambda _event: open_link())
         else:
-            ctk.CTkLabel(window, text="Ссылки для доната пока нет — разработчик добавит её позже "
-                                     "в поле «Донат» в настройках.", font=self.font(11),
-                         text_color=palette["muted"], justify="left", wraplength=self.s(360)).pack(fill="x", padx=14)
+            ctk.CTkLabel(window, text="Ссылки для доната пока нет — она появится в следующей версии.",
+                         font=self.font(11), text_color=palette["muted"], justify="left",
+                         wraplength=self.s(360)).pack(fill="x", padx=14)
         fit_to_content(self, window, self.s(400))
 
     def rebuild_ui(self) -> None:
