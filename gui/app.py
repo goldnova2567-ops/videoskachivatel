@@ -19,6 +19,7 @@ from core.history import add_record
 from core.palette import DEFAULT_THEME, theme_palette
 from core.probe import load_thumbnail, probe, quality_options
 from core.utils import friendly_error, human_duration, human_size
+from gui.dialogs import set_titlebar_color
 from gui.install_dialog import InstallMixin
 from gui.queue_view import QueueMixin
 from gui.settings_window import SettingsMixin
@@ -84,7 +85,10 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
 
     def build_ui(self) -> None:
         palette = theme_palette(self.theme)
-        ctk.set_appearance_mode(palette.get("mode", "dark"))
+        mode = palette.get("mode", "dark")
+        if str(ctk.get_appearance_mode()).lower() != mode:
+            ctk.set_appearance_mode(mode)
+        set_titlebar_color(self.root, mode == "dark")
         self.root.configure(background=palette["bg"])
         margin = palette["margin"]
         gap = palette["gap"]
