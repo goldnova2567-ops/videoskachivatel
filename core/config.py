@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "Видеоскачиватель"
-APP_VERSION = "2.3.1"
+APP_VERSION = "2.4"
 
 # Релизы всегда лежат в одном репозитории — он вшит в код, поле в настройках не нужен.
 # Обновление: сравниваем APP_VERSION с версией на GitHub; если на GitHub выше — обновляемся.
