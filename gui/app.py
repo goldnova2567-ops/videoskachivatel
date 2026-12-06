@@ -123,6 +123,7 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.url_var.pack(side="left", fill="x", expand=True, padx=self.s(12), pady=10)
         self.url_var.bind("<Return>", lambda _event: self.check())
         self.enable_paste(self.url_var, self.paste_url)
+        self.enable_select_all(self.url_var)
         self.queue_add_btn = None
         self.queue_paste_btn = None
         if self.queue_enabled:
@@ -182,6 +183,7 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.out_var.insert(0, default_out_dir())
         self.out_var.pack(side="left", fill="x", expand=True, padx=self.s(12), pady=8)
         self.enable_paste(self.out_var, lambda: self.paste_into(self.out_var, "папку"))
+        self.enable_select_all(self.out_var)
         ctk.CTkButton(bottom, text="Папка", width=self.s(90), height=self.s(34), corner_radius=8,
                       fg_color=palette["accent_soft"], hover_color=palette["accent"], text_color="#ffffff",
                       command=self.pick_folder).pack(side="left", padx=6)
@@ -315,6 +317,45 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
                 pass
 
         widget.bind("<KeyPress>", lambda event: self.paste_key(event, action))
+
+    def select_all_in(self, widget) -> None:
+        """Выделяет всё содержимое поля или текстового окна."""
+        try:
+            if hasattr(widget, "select_range"):      # CTkEntry
+                widget.select_range(0, "end")
+            elif hasattr(widget, "tag_add"):         # CTkTextbox
+                widget.tag_add("sel", "1.0", "end-1c")
+        except Exception:
+            pass
+
+    def enable_select_all(self, widget) -> None:
+        """Ctrl+A выделяет всё содержимое поля.
+
+        В Tk у поля ввода такой связи нет (Ctrl+A ничего не делает), поэтому
+        добавляем её сами: и по keysym, и по физической клавише — так работает
+        и на русской, и на английской раскладке.
+        """
+
+        def select_all(_event=None):
+            self.select_all_in(widget)
+            return "break"  # не даём Tk обработать Ctrl+A ещё раз
+
+        for combo in ("<Control-a>", "<Control-A>", "<Control-Cyrillic_a>", "<Control-Cyrillic_A>"):
+            try:
+                widget.bind(combo, select_all)
+            except Exception:
+                pass
+
+        # страховка по физической клавише (keycode 65 = A)
+        def on_key(event):
+            if (event.state & 0x04) and event.keycode == 65:
+                return select_all()
+            return None
+
+        try:
+            widget.bind("<KeyPress>", on_key, add=True)
+        except Exception:
+            pass
 
     def paste_key(self, event, action) -> None:
         """Ctrl+V или Ctrl+В (русская раскладка) — вставка. Проверка по keysym и keycode,
@@ -652,13 +693,17 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.download_btn.configure(state="normal")
         self.pause_btn.configure(state="disabled", text="Пауза")
         self.merge_label.configure(text="")
-        if self.queue_active:
-            for entry in self.queue:
-                if entry["status"] == "качается":
-                    entry["status"] = "ошибка"
-                    self.set_item_text(entry, "отменено")
-            self.render_queue()
-        self.set_status("Остановлено")
+
+        cleared = 0
+        if self.queue_active and self.queue:
+            cleared = self.clear_queue()
+        if cleared:
+            self.set_status(
+                f"Остановлено: очередь очищена ({cleared} ссылка(ок)). "
+                "Можно вставлять новые — уже скачанное осталось в журнале"
+            )
+        else:
+            self.set_status("Остановлено")
 
     def toggle_pause(self) -> None:
         """Пауза оставляет уже скачанное в файле, возобновление — продолжает с того же места."""
