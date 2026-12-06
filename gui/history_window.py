@@ -11,6 +11,7 @@ from core.config import default_out_dir
 from core.history import format_rows, history_stats, load_history
 from core.palette import theme_palette
 from core.utils import human_size
+from gui.dialogs import fit_to_content, make_dialog
 
 
 def _folder_to_open() -> str:
@@ -25,10 +26,8 @@ def _folder_to_open() -> str:
 def show_history_window(app) -> ctk.CTkToplevel:
     """Открывает окно журнала в теме приложения. Возвращает окно."""
     palette = theme_palette(app.theme)
-    window = ctk.CTkToplevel(app.root)
-    window.title("Журнал скачиваний")
-    window.geometry(f"{app.s(760)}x{app.s(560)}")
-    window.configure(background=palette["bg"])
+    window = make_dialog(app, "Журнал скачиваний", app.s(760), app.s(560))
+    window.configure(fg_color=palette["bg"])
 
     # шапка: заголовок и статистика
     header = ctk.CTkFrame(window, corner_radius=12, fg_color=palette["card"])
@@ -65,6 +64,7 @@ def show_history_window(app) -> ctk.CTkToplevel:
     if not rows:
         ctk.CTkLabel(body, text="История пуста или отключена", font=app.font(13),
                      text_color=palette["muted"]).pack(padx=app.s(16), pady=app.s(22))
+        fit_to_content(app, window, app.s(620))
         return window
 
     scroll = ctk.CTkScrollableFrame(body, fg_color=palette["inner"], corner_radius=10)
@@ -94,4 +94,5 @@ def show_history_window(app) -> ctk.CTkToplevel:
                          justify="left", wraplength=app.s(620)).grid(row=1, column=0, columnspan=5,
                                                                     sticky="w", padx=app.s(8), pady=(0, app.s(6)))
 
+    fit_to_content(app, window, app.s(620))
     return window
