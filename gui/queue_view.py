@@ -13,6 +13,7 @@ from core.downloader import Downloader
 from core.history import add_record
 from core.palette import theme_palette
 from core.probe import load_thumbnail, probe, quality_options
+from gui.dialogs import ensure_window_visible, make_dialog, set_titlebar_color
 from core.utils import friendly_error, human_duration, human_size
 
 
@@ -443,10 +444,7 @@ class QueueMixin:
 
     def open_queue_paste(self) -> None:
         palette = theme_palette(self.theme)
-        window = ctk.CTkToplevel(self.root)
-        window.title("Вставить несколько ссылок")
-        window.geometry(f"{self.s(460)}x{self.s(380)}")
-        window.configure(background=palette["card"])
+        window = make_dialog(self, "Вставить несколько ссылок", self.s(460), self.s(380))
 
         ctk.CTkLabel(window, text="Ссылки в очередь", font=self.font(15, True),
                      text_color=palette["text"]).pack(fill="x", padx=14, pady=(12, 4))
