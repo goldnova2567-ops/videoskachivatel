@@ -46,6 +46,7 @@ class QueueMixin:
         self.queue_running = False
         self.queue_stop = threading.Event()
         self.queue_defaults: dict = {}
+        self.queue_paste_window = None
         # одна пауза на всё приложение: и для одиночного качания, и для очереди
         self.pause_event = threading.Event()
 
@@ -260,6 +261,27 @@ class QueueMixin:
             self.render_queue()
             self.set_status("Убрал ссылку из очереди")
 
+    def clear_queue(self) -> int:
+        """Полностью очищает очередь (после «Отменить»): список, строки и общий трекер.
+
+        Уже скачанные файлы остаются на диске и в журнале — пустеет только список,
+        поэтому новые ссылки можно вставлять заново без «дубликатов».
+        """
+        cleared = len(self.queue)
+        self.queue = []
+        self.queue_running = False
+        self.queue_list = None
+        if getattr(self, "queue_active", False):
+            self.render_queue()
+        self.ready_value = 0.0
+        if hasattr(self, "ready_bar"):
+            self.ready_bar.set(0)
+        if hasattr(self, "ready_label"):
+            self.ready_label.configure(text="Готовность: 0 из 1")
+        if hasattr(self, "speed_label"):
+            self.speed_label.configure(text="Файл не начат")
+        return cleared
+
     # --- качание
 
     # --- порядок: маленькие качаются раньше
@@ -445,6 +467,7 @@ class QueueMixin:
     def open_queue_paste(self) -> None:
         palette = theme_palette(self.theme)
         window = make_dialog(self, "Вставить несколько ссылок", self.s(460), self.s(380))
+        self.queue_paste_window = window
 
         ctk.CTkLabel(window, text="Ссылки в очередь", font=self.font(15, True),
                      text_color=palette["text"]).pack(fill="x", padx=14, pady=(12, 4))
@@ -467,6 +490,7 @@ class QueueMixin:
             self._paste_lines(box)
 
         self.enable_paste(box, do_paste)
+        self.enable_select_all(box)
 
         ctk.CTkButton(window, text="Добавить в очередь", width=self.s(220), height=self.s(36),
                       corner_radius=10, fg_color=palette["accent"], hover_color=palette["accent_soft"],
