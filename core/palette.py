@@ -29,9 +29,9 @@ THEMES = {
         "button_text": "#ffffff", "mode": "dark",
     },
     "Космос": {
-        "bg": "#04060d", "card": "#0b1224", "inner": "#07101d", "deep": "#050a14",
-        "accent": "#7a5cff", "accent_soft": "#3a2a78", "accent_light": "#9b7dff", "text": "#e9f1ff", "muted": "#7f8db8",
-        "idle": "#111a2b", "border": "#2a3550", "neutral": "#26314a", "neutral_soft": "#1a2337",
+        "bg": "#04060d", "card": "#0e1527", "inner": "#0a1220", "deep": "#060d18",
+        "accent": "#7a5cff", "accent_soft": "#3a2a78", "accent_light": "#9b7dff", "text": "#f4f8ff", "muted": "#a3b2cf",
+        "idle": "#141e30", "border": "#31405f", "neutral": "#26314a", "neutral_soft": "#1a2337",
         "log": "#03060c", "green": "#3dd68c", "stars": True, "margin": 24, "gap": 20,
         "button_text": "#ffffff", "mode": "dark",
     },
