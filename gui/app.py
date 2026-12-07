@@ -14,6 +14,7 @@ import customtkinter as ctk
 
 from core.config import (APP_NAME, COOKIE_SOURCES, QUALITY_FORMATS, append_log, app_root,
                          default_out_dir, find_ffmpeg, load_config, save_config)
+from core.brand import logo_image, apply_window_icon
 from core.downloader import Downloader
 from core.history import add_record
 from core.legal import is_accepted
@@ -77,6 +78,7 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
 
         self.root = ctk.CTk()
         self.root.title(APP_NAME)
+        apply_window_icon(self.root)  # значок логотипа в заголовке окна
 
         self.build_ui()
         # Установка — отдельная программа (установщик). Сама portable-версия
@@ -119,8 +121,17 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
                                        hover_color=palette["accent_soft"], text_color=btn_text,
                                        font=self.font(11), command=self.show_legal_info)
         self.legal_btn.pack(side="right", padx=self.s(6))
-        ctk.CTkLabel(header, text="▶ Видеоскачиватель", font=self.font(20, True),
-                     text_color=palette["text"]).pack(side="left", padx=self.s(14), pady=12)
+        # шапка: логотип, название, подпись
+        logo = logo_image(self.s(46))
+        if logo is not None:
+            self.logo_image = ctk.CTkImage(light_image=logo, dark_image=logo,
+                                          size=(logo.width, logo.height))
+            ctk.CTkLabel(header, image=self.logo_image).pack(side="left", padx=self.s(12), pady=8)
+        else:  # если файла нет — остаётся текстовый знак
+            ctk.CTkLabel(header, text="▶", font=self.font(20, True),
+                         text_color=palette["text"]).pack(side="left", padx=self.s(12), pady=12)
+        ctk.CTkLabel(header, text="Видеоскачиватель", font=self.font(20, True),
+                     text_color=palette["text"]).pack(side="left", padx=self.s(10), pady=12)
         ctk.CTkLabel(header, text="ссылка → проверка → выбор качества", font=self.font(11),
                      text_color=palette["muted"]).pack(side="left", padx=4)
 
