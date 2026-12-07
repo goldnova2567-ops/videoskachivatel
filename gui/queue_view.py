@@ -11,6 +11,7 @@ import customtkinter as ctk
 from core.config import QUALITY_FORMATS, default_out_dir, load_config
 from core.downloader import Downloader
 from core.history import add_record
+from core.legal import is_accepted
 from core.palette import theme_palette
 from core.probe import load_thumbnail, probe, quality_options
 from gui.dialogs import ensure_window_visible, make_dialog, set_titlebar_color
@@ -333,6 +334,10 @@ class QueueMixin:
 
     def start_queue(self) -> None:
         if self.queue_running:
+            return
+        if not is_accepted():
+            self.set_status("Сначала прими правовую информацию: кнопка «⚖ Права» в шапке")
+            self.ensure_legal_notice()
             return
         pending = [item for item in self.queue if item["status"] == "ожидает"]
         if not pending:
