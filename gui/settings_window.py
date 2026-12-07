@@ -8,6 +8,7 @@ import threading
 
 import customtkinter as ctk
 
+from core.brand import logo_image
 from core.config import (APP_VERSION, DATA_DIR, GITHUB_URL, append_log, app_root, load_config,
                         save_config)
 from core.history import clear_history, history_stats
@@ -602,8 +603,18 @@ class SettingsMixin:
             "Программа для личного использования: качай только то, на что у тебя есть права. "
             "Полные условия — кнопка «Правовая информация»."
         )
-        ctk.CTkLabel(window, text="О программе", font=self.font(18, True),
-                     text_color=palette["text"]).pack(fill="x", padx=14, pady=(12, 6))
+        title_row = ctk.CTkFrame(window, corner_radius=10, fg_color="transparent")
+        title_row.pack(fill="x", padx=14, pady=(12, 6))
+        logo = logo_image(self.s(56))
+        if logo is not None:
+            self.about_logo = ctk.CTkImage(light_image=logo, dark_image=logo,
+                                          size=(logo.width, logo.height))
+            ctk.CTkLabel(title_row, image=self.about_logo).pack(side="left")
+        else:
+            ctk.CTkLabel(title_row, text="▶", font=self.font(18, True),
+                         text_color=palette["accent"]).pack(side="left")
+        ctk.CTkLabel(title_row, text="О программе", font=self.font(18, True),
+                     text_color=palette["text"]).pack(side="left", padx=10)
         panel = ctk.CTkFrame(window, corner_radius=10, fg_color=palette["inner"])
         panel.pack(fill="both", expand=True, padx=14, pady=(0, 6))
         about_label = ctk.CTkLabel(panel, text=text, font=self.font(12), text_color=palette["text"],
