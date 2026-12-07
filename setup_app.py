@@ -19,6 +19,7 @@ from pathlib import Path
 
 import customtkinter as ctk
 
+from core.brand import apply_window_icon, logo_image
 from core.config import APP_NAME, APP_VERSION
 from core.installer import (APP_DIR_NAME, EXE_NAME, default_install_dir, display_install_path,
                             install, normalize_install_path, system_requirements)
@@ -46,6 +47,7 @@ class Installer:
         self.root = ctk.CTk()
         self.root.title(f"Установщик {APP_NAME} {APP_VERSION}")
         self.root.geometry("560x500")
+        apply_window_icon(self.root)  # значок логотипа в заголовке окна
         self.source = portable_next_to_me()
         self.result: Path | None = None
 
@@ -55,8 +57,15 @@ class Installer:
         head = ctk.CTkFrame(self.root, corner_radius=10)
         head.pack(fill="both", expand=True, padx=14, pady=14)
 
-        ctk.CTkLabel(head, text=f"{APP_NAME} {APP_VERSION} — установка",
-                     font=ctk.CTkFont(size=18, weight="bold")).pack(padx=10, pady=(10, 4))
+        title_row = ctk.CTkFrame(head, corner_radius=8, fg_color="transparent")
+        title_row.pack(fill="x", padx=10, pady=(10, 4))
+        logo = logo_image(56)
+        if logo is not None:
+            self.logo_image = ctk.CTkImage(light_image=logo, dark_image=logo,
+                                          size=(logo.width, logo.height))
+            ctk.CTkLabel(title_row, image=self.logo_image).pack(side="left")
+        ctk.CTkLabel(title_row, text=f"{APP_NAME} {APP_VERSION} — установка",
+                     font=ctk.CTkFont(size=18, weight="bold")).pack(side="left", padx=10)
         ctk.CTkLabel(head, text="Программа будет установлена в выбранную папку вместе с "
                                 "настройками, историей и папкой для скачивания.",
                      font=ctk.CTkFont(size=12), wraplength=510, justify="left").pack(padx=10, pady=(0, 10))
