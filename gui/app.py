@@ -16,11 +16,13 @@ from core.config import (APP_NAME, COOKIE_SOURCES, QUALITY_FORMATS, append_log, 
                          default_out_dir, find_ffmpeg, load_config, save_config)
 from core.downloader import Downloader
 from core.history import add_record
+from core.legal import is_accepted
 from core.palette import DEFAULT_THEME, theme_palette
 from core.probe import load_thumbnail, probe, quality_options
 from core.utils import friendly_error, human_duration, human_size
 from gui.dialogs import set_titlebar_color
 from gui.install_dialog import InstallMixin
+from gui.legal import legal_hint, show_legal_dialog
 from gui.queue_view import QueueMixin
 from gui.settings_window import SettingsMixin
 from gui.widgets import CosmosMixin, StyleMixin
@@ -67,6 +69,7 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.ready_value = 0.0
         self.scale_label = None
         self.settings_window = None
+        self.legal_window = None
         self.check_token = 0
         self.check_cancel = threading.Event()
         self.queue_list = None
@@ -80,6 +83,8 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         # ни о чём не спрашивает: она работает там, где лежит.
         self.root.after(200, self.poll_jobs)
         self.root.after(900, self.twinkle)  # внутри есть проверка, нужны ли звёзды
+        # Правовая информация: при первом запуске показываем условия и ждём согласия.
+        self.root.after(600, self.ensure_legal_notice)
 
     # --- сборка окна
 
@@ -109,6 +114,11 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         ctk.CTkButton(header, text="⚙ Настройки", width=self.s(120), height=self.s(34), corner_radius=8,
                       fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=btn_text,
                       font=self.font(11), command=self.open_settings).pack(side="right", padx=self.s(10))
+        self.legal_btn = ctk.CTkButton(header, text="⚖ Права", width=self.s(90), height=self.s(34),
+                                       corner_radius=8, fg_color=palette["idle"],
+                                       hover_color=palette["accent_soft"], text_color=btn_text,
+                                       font=self.font(11), command=self.show_legal_info)
+        self.legal_btn.pack(side="right", padx=self.s(6))
         ctk.CTkLabel(header, text="▶ Видеоскачиватель", font=self.font(20, True),
                      text_color=palette["text"]).pack(side="left", padx=self.s(14), pady=12)
         ctk.CTkLabel(header, text="ссылка → проверка → выбор качества", font=self.font(11),
@@ -544,6 +554,22 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
             return int(cfg["speed_limit_kb"])
         return 0
 
+    # --- правовая информация
+
+    def ensure_legal_notice(self) -> None:
+        """При первом запуске показывает условия. Согласие хранится в конфиге."""
+        if is_accepted():
+            return
+        show_legal_dialog(self, "first")
+        self.set_status(legal_hint())
+
+    def show_legal_info(self) -> None:
+        """Кнопка «⚖ Права» в шапке: полный текст условий в любой момент."""
+        if self.legal_window is not None and self.legal_window.winfo_exists():
+            self.legal_window.lift()
+            return
+        show_legal_dialog(self, "info")
+
     def check(self) -> None:
         url = self.url_var.get().strip()
         if not url:
@@ -602,6 +628,10 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.root.after(12000, lambda: watchdog(0))
 
     def start(self) -> None:
+        if not is_accepted():
+            self.set_status("Сначала прими правовую информацию: кнопка «⚖ Права» в шапке")
+            self.ensure_legal_notice()
+            return
         if self.queue_active and self.queue:
             self.start_queue()
             return
