@@ -13,6 +13,7 @@ from ctypes import c_int
 
 import customtkinter as ctk
 
+from core.brand import apply_window_icon
 from core.palette import theme_palette
 
 # Отключаем «спрячь окно, чтобы перекрасить заголовок» — источник бага с невидимыми окнами.
@@ -54,6 +55,7 @@ def make_dialog(app, title: str, width: int, height: int):
     window.title(title)
     window.geometry(f"{width}x{height}")
     window.configure(fg_color=palette["card"])
+    apply_window_icon(window)  # значок логотипа вместо стандартной иконки ctk
     set_titlebar_color(window, palette.get("mode", "dark") == "dark")
 
     # transient привязывает окно к главному: оно не может оказаться « underneath »
