@@ -36,7 +36,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.body' | grep -qi 'virustotal'; then
+          # ищем именно ссылки на отчёты, а не слово "VirusTotal" —
+          # оно есть в шаблоне описания релиза, но отчётов ещё нет
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.body' | grep -qi 'virustotal\.com/gui/file'; then
             echo "already=true" >> "$GITHUB_OUTPUT"
           else
             echo "already=false" >> "$GITHUB_OUTPUT"
