@@ -13,6 +13,7 @@ import yt_dlp
 from .config import NET_RETRIES, NET_TIMEOUT, QUALITY_FORMATS, append_log, cookie_opts, find_ffmpeg
 from .downloader import Downloader
 from .history import add_record
+from .legal import DISCLAIMER_TITLE, SHORT_NOTICE, is_accepted
 from .probe import count_items, probe_like, quality_options
 from .utils import friendly_error, human_duration
 
@@ -35,6 +36,11 @@ def run_cli(args: argparse.Namespace) -> int:
     def log(msg: str) -> None:
         print(msg)
         append_log(msg)
+
+    if not is_accepted():
+        print(f"{DISCLAIMER_TITLE}\n{SHORT_NOTICE}")
+        print("Принять условия: python app.py --accept-terms\n")
+        append_log("CLI: правовая информация ещё не принята")
 
     state = {"last": -1, "last_ready": -1, "ready_ts": 0.0}
 
