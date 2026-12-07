@@ -5,6 +5,9 @@
    CLI    python app.py --url <ссылка> [--info] [--quality max|1080|720|480|360] [--audio]
                          [--cookies файл] [--browser Chrome] [--speed 500]
 
+   Права  python app.py --legal           (показать правовую информацию)
+          python app.py --accept-terms    (принять условия и не показывать их в CLI)
+
 Зависимости: yt-dlp[default], certifi, Pillow, customtkinter, imageio-ffmpeg (для сборки exe).
 Данные приложения лежат в папке приложения, не на C:.
 
@@ -83,7 +86,27 @@ def main() -> int:
     parser.add_argument("--speed", type=int, default=0, help="Ограничить входящий трафик в КБ/с (0 — без ограничения)")
     parser.add_argument("--install", help="Установить программу в указанную папку (без GUI)")
     parser.add_argument("--uninstall", help="Удалить папку установки (безопасно, трогает только её)")
+    parser.add_argument("--accept-terms", action="store_true",
+                        help="Принять правовую информацию и больше не показывать её в CLI")
+    parser.add_argument("--legal", action="store_true",
+                        help="Показать правовую информацию и выйти")
     args = parser.parse_args()
+
+    if args.legal:
+        from core.legal import DISCLAIMER_TEXT, DISCLAIMER_TITLE, document_path
+
+        print(DISCLAIMER_TITLE + "\n")
+        print(DISCLAIMER_TEXT)
+        print(f"\nПолный текст: {document_path()}")
+        return 0
+
+    if args.accept_terms:
+        from core.legal import accept
+
+        accept()
+        print("Правовая информация принята: запись в data\\config.json.")
+        if not args.url:
+            return 0
 
     if args.uninstall:
         from core.installer import run_uninstaller
