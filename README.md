@@ -1,5 +1,7 @@
 # Видеоскачиватель
 
+![Логотип Видеоскачивателя](assets/logo-128.png)
+
 Автономный видеоскачиватель для Windows: вставил ссылку → проверил → выбрал качество →
 скачал. Работает с площадками, которые поддерживает yt-dlp. Есть очередь ссылок,
 ограничение скорости, пауза/возобновление, журнал загрузок и четыре темы оформления.
@@ -137,15 +139,20 @@ python app.py
 # 1) портабльная версия приложения
 python -m PyInstaller --onefile --noconsole --name "Видеоскачиватель-<версия>-portable" `
   --exclude-module imageio_ffmpeg `
-  --add-data "data\ffmpeg\ffmpeg.exe;ffmpeg" app.py
+  --add-data "data\ffmpeg\ffmpeg.exe;ffmpeg" `
+  --add-data "assets;assets" `
+  --icon "assets\logo.ico" app.py
 
 # 2) установщик (отдельная программа, без yt-dlp — она только ставит приложение)
 python -m PyInstaller --onefile --noconsole --name "Видеоскачиватель-<версия>-установщик" `
   --exclude-module yt_dlp --exclude-module curl_cffi --exclude-module numpy `
-  setup_app.py
+  --add-data "assets;assets" `
+  --icon "assets\logo.ico" setup_app.py
 ```
 
 Результат: `dist\Видеоскачиватель-<версия>-portable.exe` и `dist\Видеоскачиватель-<версия>-установщик.exe`.
+Иконку exe и ярлыка берёт файл `assets\logo.ico`; картинки логотипа (`assets\logo-*.png`)
+внутри exe нужны для шапки окна, диалога «О программе» и окна установщика.
 
 ## Настройки
 
