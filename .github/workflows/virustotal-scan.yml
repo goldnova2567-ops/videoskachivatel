@@ -30,8 +30,20 @@ jobs:
           done
           echo "found=false" >> "$GITHUB_OUTPUT"
 
+      - name: Проверить, нет ли уже раздела VirusTotal в описании
+        id: body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.body' | grep -qi 'virustotal'; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: VirusTotal Scan
-        if: steps.wait.outputs.found == 'true'
+        if: steps.wait.outputs.found == 'true' && steps.body.outputs.already == 'false'
         uses: crazy-max/ghaction-virustotal@v5
         with:
           vt_api_key: ${{ secrets.VT_API_KEY }}
