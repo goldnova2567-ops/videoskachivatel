@@ -141,6 +141,19 @@ def add_record(title, url, kind, path, size_bytes, source="") -> dict | None:
     return record
 
 
+def clear_history() -> int:
+    """Очищает журнал полностью. Возвращает, сколько записей убрали."""
+    with _lock:
+        removed = len(load_history())
+        try:
+            path_file = history_path()
+            path_file.parent.mkdir(parents=True, exist_ok=True)
+            path_file.write_text("[]", encoding="utf-8")
+        except Exception:
+            return 0
+    return removed
+
+
 def format_rows(records=None):
     """Строки для таблицы: (дата, название, сайт, тип, путь, размер-человек)."""
     rows = load_history() if records is None else list(records)
