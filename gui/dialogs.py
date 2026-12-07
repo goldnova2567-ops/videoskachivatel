@@ -92,16 +92,22 @@ def center_over_parent(app, window, width: int | None = None, height: int | None
 
 
 def fit_to_content(app, window, min_width: int) -> None:
-    """Подгоняет окно под содержимое, чтобы низ не обрезался."""
+    """Подгоняет окно под содержимое, чтобы низ не обрезался.
+
+    Размер передаётся в center_over_parent явно: иначе окно сжимается до
+    «запрошенного» (узкого) и текст в нём обрезается.
+    """
     try:
         window.update_idletasks()
         screen_height = window.winfo_screenheight()
+        screen_width = window.winfo_screenwidth()
         needed = window.winfo_reqheight() + 24
         width = max(min_width, window.winfo_reqwidth() + 20)
+        width = min(width, int(screen_width * 0.95))
         height = min(needed, int(screen_height * 0.92))
         window.geometry(f"{width}x{height}")
         window.resizable(True, needed > height)
-        center_over_parent(app, window)
+        center_over_parent(app, window, width, height)
         ensure_window_visible(window)
     except Exception:
         pass
