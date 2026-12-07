@@ -8,11 +8,14 @@ import threading
 
 import customtkinter as ctk
 
-from core.config import APP_VERSION, DATA_DIR, GITHUB_URL, app_root, load_config, save_config
-from core.history import history_stats
+from core.config import (APP_VERSION, DATA_DIR, GITHUB_URL, append_log, app_root, load_config,
+                        save_config)
+from core.history import clear_history, history_stats
 from core.installer import default_install_dir, display_install_path, is_installed, system_requirements
+from core.legal import SHORT_NOTICE
 from core.palette import THEMES, normalize_theme, theme_palette
 from core.updater import check_update, github_url, repo_from_config, run_update
+from core.utils import human_size
 from gui.dialogs import fit_to_content, make_dialog, set_titlebar_color, ensure_window_visible
 from gui.history_window import show_history_window
 
@@ -43,6 +46,8 @@ class SettingsMixin:
 
         window = make_dialog(self, "Настройки", self.s(460), self.s(520))
         self.settings_window = window
+        # закрытие окна = сохранение: иначе галочки и лимиты «теряются»
+        window.protocol("WM_DELETE_WINDOW", self.close_settings)
         self.render_settings()
         ensure_window_visible(window)
 
@@ -143,8 +148,11 @@ class SettingsMixin:
     # --- раздел «История»
 
     def _render_history(self, cfg, palette, content) -> None:
+        # команда нужна обязательно: без неё галочка меняется только на экране,
+        # а в data\config.json ничего не пишется
         self.history_check = ctk.CTkCheckBox(content, text="Вести историю скачиваний", font=self.font(11),
-                                            text_color=palette["text"])
+                                            text_color=palette["text"],
+                                            command=lambda: self.set_history_mode(self.history_check.get()))
         if cfg.get("history_enabled", True):
             self.history_check.select()
         self.history_check.pack(fill="x", padx=10, pady=(8, 4))
@@ -157,16 +165,84 @@ class SettingsMixin:
                                              fg_color=palette["card"], border_color=palette["border"],
                                              text_color=palette["text"])
         self.history_limit_var.insert(0, str(int(cfg.get("history_limit", 200))))
+        self.history_limit_var.bind("<KeyRelease>", lambda _=None: self.save_history_limit())
         self.history_limit_var.pack(side="left", padx=8, pady=6)
         ctk.CTkLabel(limit_row, text="записей (0 — без лимита)", font=self.font(10),
                      text_color=palette["muted"]).pack(side="left")
 
-        ctk.CTkButton(content, text="Открыть журнал", width=self.s(160), height=self.s(32), corner_radius=8,
+        button_row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
+        button_row.pack(fill="x", padx=10, pady=(4, 4))
+        ctk.CTkButton(button_row, text="Открыть журнал", width=self.s(160), height=self.s(32), corner_radius=8,
                       fg_color=palette["accent"], hover_color=palette["accent_soft"], text_color="#ffffff",
-                      font=self.font(11, True), command=self.open_log_window).pack(fill="x", padx=10, pady=(4, 4))
+                      font=self.font(11, True), command=self.open_log_window).pack(side="left", padx=6, pady=6)
+        self.history_clear_btn = ctk.CTkButton(button_row, text="Очистить журнал", width=self.s(160),
+                                              height=self.s(32), corner_radius=8,
+                                              fg_color=palette["idle"], hover_color=palette["accent_soft"],
+                                              text_color=palette["text"], font=self.font(11),
+                                              command=self.clear_journal)
+        self.history_clear_btn.pack(side="left", padx=6, pady=6)
+
+        self.history_count_label = ctk.CTkLabel(content, text="", font=self.font(10),
+                                               text_color=palette["muted"])
+        self.history_count_label.pack(fill="x", padx=10)
+        self.update_history_count()
+
+    def update_history_count(self) -> None:
+        if not self._alive(getattr(self, "history_count_label", None)):
+            return
+        total, size = history_stats()
+        self.history_count_label.configure(
+            text=f"В журнале: {total} записей · {human_size(size) or '0'}")
+
+    def set_history_mode(self, value: bool) -> None:
+        cfg = load_config()
+        cfg["history_enabled"] = bool(value)
+        save_config(cfg)
+        append_log(f"История скачиваний: {'включена' if cfg['history_enabled'] else 'выключена'}")
+        self.set_status("История включена: журнал будет пополняться"
+                        if cfg["history_enabled"]
+                        else "История выключена: новые скачивания в журнал не попадут")
+
+    def save_history_limit(self) -> int:
+        try:
+            limit = max(0, int(float(self.history_limit_var.get() or 0)))
+        except Exception:
+            limit = int(load_config().get("history_limit", 200))
+            if self._alive(getattr(self, "history_limit_var", None)):
+                self.history_limit_var.delete(0, "end")
+                self.history_limit_var.insert(0, str(limit))
+        cfg = load_config()
+        cfg["history_limit"] = limit
+        save_config(cfg)
+        return limit
+
+    def clear_journal(self) -> None:
+        """Очистка журнала с подтверждением: первый нажим — спросить, второй — удалить."""
         total, _size = history_stats()
-        ctk.CTkLabel(content, text=f"В журнале: {total} записей", font=self.font(10),
-                     text_color=palette["muted"]).pack(fill="x", padx=10)
+        if total == 0:
+            self.set_status("Журнал уже пуст")
+            return
+        button = getattr(self, "history_clear_btn", None)
+        if self._alive(button) and getattr(self, "clear_stage", 0) == 0:
+            self.clear_stage = 1
+            button.configure(text="Точно очистить? Нажми ещё раз")
+            self.set_status(f"Удалю {total} записей журнала. Нажми кнопку ещё раз, чтобы подтвердить.")
+            return
+        removed = clear_history()
+        if self._alive(button):
+            button.configure(text="Очистить журнал")
+        self.clear_stage = 0
+        append_log(f"Журнал скачиваний очищен: убрано {removed} записей")
+        self.update_history_count()
+        self.set_status(f"Журнал очищен: убрано {removed} записей")
+
+    def close_settings(self) -> None:
+        """Закрытие окна настроек: всё сохраняем, потом destroy."""
+        self.save_settings()
+        window = getattr(self, "settings_window", None)
+        if window is not None and window.winfo_exists():
+            window.destroy()
+        self.settings_window = None
 
     def open_log_window(self) -> None:
         show_history_window(self)
@@ -209,7 +285,8 @@ class SettingsMixin:
 
     def _render_traffic(self, cfg, palette, content) -> None:
         self.speed_check = ctk.CTkCheckBox(content, text="Ограничить скорость качания", font=self.font(11),
-                                          text_color=palette["text"])
+                                          text_color=palette["text"],
+                                          command=lambda: self.set_speed_mode(self.speed_check.get()))
         if cfg.get("speed_limit_enabled", False):
             self.speed_check.select()
         self.speed_check.pack(fill="x", padx=10, pady=(8, 4))
@@ -340,6 +417,19 @@ class SettingsMixin:
                       fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
                       font=self.font(11), command=self.open_github).pack(side="left", padx=6, pady=6)
 
+        legal_row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
+        legal_row.pack(fill="x", padx=10, pady=(0, 4))
+        ctk.CTkButton(legal_row, text="⚖ Правовая информация", width=self.s(200), height=self.s(32),
+                      corner_radius=8, fg_color=palette["idle"], hover_color=palette["accent_soft"],
+                      text_color=palette["text"], font=self.font(11),
+                      command=self.show_legal_info).pack(side="left", padx=6, pady=6)
+        ctk.CTkLabel(legal_row, text="условия использования и ответственность", font=self.font(10),
+                     text_color=palette["muted"]).pack(side="left", padx=4)
+
+        ctk.CTkLabel(content, text=SHORT_NOTICE, font=self.font(10),
+                     text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(
+            fill="x", padx=10, pady=(6, 0))
+
         ctk.CTkLabel(content, text=self._requirements_text(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10)
         ctk.CTkLabel(content, text=f"Версия {APP_VERSION}. Данные: {DATA_DIR}", font=self.font(10),
@@ -390,6 +480,18 @@ class SettingsMixin:
         if self._alive(getattr(self, "scale_label", None)):
             self.scale_label.configure(text=f"{int(scale * 100)} %")
         self.rebuild_ui()
+    def set_speed_mode(self, value: bool) -> None:
+        cfg = load_config()
+        cfg["speed_limit_enabled"] = bool(value)
+        if self._alive(getattr(self, "speed_var", None)):
+            try:
+                cfg["speed_limit_kb"] = max(0, int(float(self.speed_var.get() or 0)))
+            except Exception:
+                cfg["speed_limit_kb"] = 0
+        save_config(cfg)
+        self.set_status("Ограничение скорости включено" if cfg["speed_limit_enabled"]
+                        else "Ограничение скорости выключено")
+
     def adjust_speed(self, delta: int) -> None:
         try:
             current = int(float(self.speed_var.get() or 0))
@@ -487,8 +589,8 @@ class SettingsMixin:
         window = make_dialog(self, "О программе", self.s(440), self.s(360))
         self.about_window = window
         text = (
-            f"Видеоскачиватель, версия {APP_VERSION} — простая программа, которая качает "
-            "видео с сайтов (VK, YouTube, Rutube, OK и других).\n\n"
+            f"Видеоскачиватель, версия {APP_VERSION} — простая программа, которая по ссылке "
+            "скачивает видео или звук с сайтов, поддерживаемых yt-dlp.\n\n"
             "1. Вставь ссылку и нажми «Проверить».\n"
             "2. Выбери качество — программа сразу показывает, сколько это байт.\n"
             "3. Нажми «Скачать». Зелёная полоса показывает, сколько уже готово.\n\n"
@@ -496,7 +598,9 @@ class SettingsMixin:
             "Готовые файлы лежат в папке «Скачанное» (или в той, которую ты выбрал).\n\n"
             "Если включить «Очередь» в настройках, можно добавить сразу несколько ссылок: "
             "они будут качаться одна за другой в лучшем качестве.\n\n"
-            "Настройки, журнал скачиваний и лог работы — в папке data рядом с программой."
+            "Настройки, журнал скачиваний и лог работы — в папке data рядом с программой.\n\n"
+            "Программа для личного использования: качай только то, на что у тебя есть права. "
+            "Полные условия — кнопка «Правовая информация»."
         )
         ctk.CTkLabel(window, text="О программе", font=self.font(18, True),
                      text_color=palette["text"]).pack(fill="x", padx=14, pady=(12, 6))
