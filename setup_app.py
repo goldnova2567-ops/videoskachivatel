@@ -22,6 +22,7 @@ import customtkinter as ctk
 from core.config import APP_NAME, APP_VERSION
 from core.installer import (APP_DIR_NAME, EXE_NAME, default_install_dir, display_install_path,
                             install, normalize_install_path, system_requirements)
+from core.legal import SHORT_NOTICE
 
 RELEASE_URL = (
     "https://github.com/goldnova2567-ops/videoskachivatel/releases/download/"
@@ -44,7 +45,7 @@ class Installer:
         ctk.set_appearance_mode("light")
         self.root = ctk.CTk()
         self.root.title(f"Установщик {APP_NAME} {APP_VERSION}")
-        self.root.geometry("560x470")
+        self.root.geometry("560x500")
         self.source = portable_next_to_me()
         self.result: Path | None = None
 
@@ -77,6 +78,8 @@ class Installer:
         self.refresh_hint()
 
         ctk.CTkLabel(head, text=system_requirements(), font=ctk.CTkFont(size=11),
+                     wraplength=510, justify="left").pack(padx=10, pady=(0, 8))
+        ctk.CTkLabel(head, text=SHORT_NOTICE, font=ctk.CTkFont(size=10),
                      wraplength=510, justify="left").pack(padx=10, pady=(0, 8))
 
         self.status = ctk.CTkLabel(head, text="", font=ctk.CTkFont(size=11))
