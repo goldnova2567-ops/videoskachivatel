@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 APP_NAME = "Видеоскачиватель"
-APP_VERSION = "2.8"
+APP_VERSION = "2.9"
 
 # Релизы всегда лежат в одном репозитории — он вшит в код, поле в настройках не нужен.
 # Обновление: сравниваем APP_VERSION с версией на GitHub; если на GitHub выше — обновляемся.
@@ -30,7 +30,9 @@ QUALITY_FORMATS = {
 # То же самое, другое имя — удобнее читать в CLI и в окне.
 SUPPORTED_QUALITIES = QUALITY_FORMATS
 
-COOKIE_SOURCES = ["не нужны", "файл cookies.txt", "Chrome", "Vivaldi", "Edge", "Firefox", "Safari", "Opera", "Brave"]
+# Источники cookies. Chrome/Edge/Vivaldi/Brave с версии 127 шифруют cookies
+# App-Bound Encryption — прочитать их другой программе нельзя (см. core/cookies.py).
+COOKIE_SOURCES = ["не нужны", "файл cookies.txt", "Firefox", "Chrome", "Edge", "Vivaldi", "Brave", "Opera"]
 
 # Сколько ждать ответ сайта при проверке ссылки (сек). Без этого проверка может висеть.
 NET_TIMEOUT = 20
