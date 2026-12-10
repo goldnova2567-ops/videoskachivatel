@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yt_dlp
 
-from .config import NET_RETRIES, NET_TIMEOUT, cookie_opts, find_ffmpeg
+from .config import NET_RETRIES, NET_TIMEOUT, cookie_opts, find_ffmpeg, require_ffmpeg
 from .utils import human_size, sanitize
 
 
@@ -271,6 +271,11 @@ class Downloader:
     def _download_once(self, url: str) -> str | None:
         ffmpeg = find_ffmpeg()
         fmt = "bestaudio/best" if self.audio_only else self.fmt
+        # Склейка или mp3 обязательны: без ffmpeg файл получился бы без звука.
+        if self.needs_postprocess:
+            ffmpeg = require_ffmpeg()
+        elif not ffmpeg:
+            self.log("ffmpeg не найден: доступны только форматы, где видео и звук уже вместе.")
 
         opts = {
             "format": fmt,
@@ -297,8 +302,6 @@ class Downloader:
                 ]
             else:
                 opts["merge_output_format"] = self.container
-        else:
-            self.log("ffmpeg не найден: видео и звук не склеятся — будет только видеопоток.")
 
         Path(self.out_dir).mkdir(parents=True, exist_ok=True)
         started_at = time.time()
