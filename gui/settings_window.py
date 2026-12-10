@@ -9,8 +9,8 @@ import threading
 import customtkinter as ctk
 
 from core.brand import logo_image
-from core.config import (APP_VERSION, DATA_DIR, GITHUB_URL, append_log, app_root, load_config,
-                        save_config)
+from core.config import (APP_VERSION, DATA_DIR, GITHUB_URL, append_log, app_root, find_ffmpeg,
+                        load_config, save_config)
 from core.history import clear_history, history_stats
 from core.installer import default_install_dir, display_install_path, is_installed, system_requirements
 from core.legal import SHORT_NOTICE
@@ -393,8 +393,45 @@ class SettingsMixin:
                                "которые в неё ведут — другие программы не трогает.",
                      font=self.font(10), text_color=palette["muted"], justify="left",
                      wraplength=self.s(400)).pack(fill="x", padx=10)
+        self._render_ffmpeg_block(palette, content)
         ctk.CTkLabel(content, text=self._requirements_text(), font=self.font(10),
                      text_color=palette["muted"], justify="left", wraplength=self.s(400)).pack(fill="x", padx=10, pady=(8, 4))
+
+    def _render_ffmpeg_block(self, palette, content) -> None:
+        """Строка «ffmpeg: найден / не найден» — без него YouTube-качества без звука не склеятся."""
+        from core.config import ffmpeg_dirs
+
+        found = find_ffmpeg()
+        row = ctk.CTkFrame(content, corner_radius=8, fg_color=palette["card"])
+        row.pack(fill="x", padx=10, pady=(8, 4))
+        if found:
+            text = f"ffmpeg: найден\n{found}"
+            color = palette["green"]
+        else:
+            where = str(ffmpeg_dirs()[0])
+            text = ("ffmpeg: НЕ НАЙДЕН — видео и звук не склеятся, файл остался бы без звука.\n"
+                    f"Положи ffmpeg.exe в папку: {where}")
+            color = palette["accent"]
+        self.ffmpeg_note = ctk.CTkLabel(row, text=text, font=self.font(10), text_color=color,
+                                        justify="left", wraplength=self.s(400))
+        self.ffmpeg_note.pack(fill="x", padx=10, pady=(6, 2))
+        ctk.CTkButton(row, text="Проверить снова", width=self.s(150), height=self.s(30), corner_radius=8,
+                      fg_color=palette["idle"], hover_color=palette["accent_soft"], text_color=palette["text"],
+                      font=self.font(10), command=self.recheck_ffmpeg).pack(side="left", padx=10, pady=(0, 8))
+
+    def recheck_ffmpeg(self) -> None:
+        """Ищет ffmpeg заново: папку data\\ffmpeg могли доложить руками уже после запуска."""
+        from core.config import ffmpeg_report
+
+        self.ffmpeg = find_ffmpeg()
+        report = ffmpeg_report()
+        if getattr(self, "ffmpeg_note", None) is not None and self.ffmpeg_note.winfo_exists():
+            palette = theme_palette(self.theme)
+            self.ffmpeg_note.configure(text=report,
+                                       text_color=palette["green"] if self.ffmpeg else palette["accent"])
+        append_log(report)
+        self.set_status("ffmpeg найден: склейка видео и звука работает" if self.ffmpeg
+                        else "ffmpeg не найден: положите ffmpeg.exe в папку data\\ffmpeg")
 
     @staticmethod
     def _requirements_text() -> str:
