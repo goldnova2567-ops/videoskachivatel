@@ -13,7 +13,7 @@ from pathlib import Path
 import customtkinter as ctk
 
 from core.config import (APP_NAME, COOKIE_SOURCES, QUALITY_FORMATS, append_log, app_root,
-                         default_out_dir, find_ffmpeg, load_config, save_config)
+                         default_out_dir, ffmpeg_report, find_ffmpeg, load_config, save_config)
 from core.brand import logo_image, apply_window_icon
 from core.downloader import Downloader
 from core.history import add_record
@@ -55,6 +55,7 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         self.show_logs = bool(cfg.get("show_logs", False))
         self.queue_enabled = bool(cfg.get("queue_enabled", False))
         self.ffmpeg = find_ffmpeg()
+        append_log(ffmpeg_report())
 
         self.jobs: queue.Queue = queue.Queue()
         self.downloader: Downloader | None = None
