@@ -27,7 +27,8 @@ import tempfile
 import time
 from pathlib import Path
 
-from core.config import (APP_NAME, APP_VERSION, app_root, DATA_DIR, load_config, save_config)
+from core.config import (APP_NAME, APP_VERSION, app_root, DATA_DIR, append_log, ffmpeg_dirs,
+                        FFMPEG_EXE, load_config, save_config)
 
 EXE_NAME = "Видеоскачиватель.exe"
 APP_DIR_NAME = "Видеоскачиватель"
@@ -152,6 +153,72 @@ def write_uninstaller(install_dir: Path) -> Path:
     path = install_dir / "Uninstall.bat"
     path.write_text(UNINSTALL_BAT, encoding="ascii")
     return path
+
+
+def copy_ffmpeg_into(install_dir: Path) -> str:
+    """Кладёт ffmpeg.exe в `data\\ffmpeg` папки установки — откуда бы он ни взялся.
+
+    Почему это важно: у установщика (`setup_app.py`) ffmpeg внутрь НЕ вшит — в его
+    spec стоит `excludes`, а `datas` пустая. Если копировать только из `DATA_DIR`,
+    после установки папка `data\\ffmpeg` у пользователя остаётся пустой, и качества
+    из YouTube (видео и звук отдельными потоками) склеить нечем.
+
+    Порядок источников: уже распакованный файл приложения → файл внутри exe
+    (для старых сборок — временная папка `_MEIPASS`) → imageio-ffmpeg.
+    Возвращает короткую строку для сообщения, что именно скопировано.
+    """
+    dst_dir = install_dir / "data" / "ffmpeg"
+    dst = dst_dir / FFMPEG_EXE
+    if dst.is_file() and dst.stat().st_size > 0:
+        return ""  # уже есть — не перезаписываем каждый раз
+
+    sources: list[Path] = []
+
+    # 1) файл, который приложение уже использует (data\ffmpeg, ffmpeg\ …)
+    for folder in ffmpeg_dirs():
+        candidate = folder / FFMPEG_EXE
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            sources.append(candidate)
+
+    # 2) файл, вшитый в exe — для установщика это единственный надёжный источник
+    meipass = Path(getattr(sys, "_MEIPASS", "") or "")
+    if str(meipass) and meipass.is_dir():
+        bundled = meipass / "ffmpeg"
+        if bundled.is_dir():
+            sources.extend(sorted(p for p in bundled.glob("*.exe") if p.stat().st_size > 0))
+
+    # 3) вместе с этим exe во временной папке (однофайловые сборки)
+    exe_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else None
+    if exe_dir is not None:
+        for folder in (exe_dir / "ffmpeg", exe_dir / "_internal" / "ffmpeg", exe_dir / "data" / "ffmpeg"):
+            if folder.is_dir():
+                exe_file = folder / FFMPEG_EXE
+                if exe_file.is_file():
+                    sources.append(exe_file)
+                sources.extend(sorted(p for p in folder.glob("*.exe") if p.stat().st_size > 0))
+
+    # 4) imageio-ffmpeg (он есть в исходниках, может быть и в сборке)
+    try:
+        import imageio_ffmpeg
+
+        packaged = Path(imageio_ffmpeg.get_ffmpeg_exe())
+        if packaged.is_file():
+            sources.append(packaged)
+    except Exception:
+        pass
+
+    for source in sources:
+        try:
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, dst)
+            if dst.is_file() and dst.stat().st_size > 0:
+                append_log(f"Установка: ffmpeg скопирован из {source}")
+                return "data\\ffmpeg\\ffmpeg.exe"
+        except Exception as exc:
+            append_log(f"Установка: ffmpeg не скопировался из {source} ({exc})")
+            continue
+    append_log("Установка: ffmpeg не найден ни в одном источнике — «data\\ffmpeg» осталась пустой")
+    return ""
 
 
 def write_install_info(install_dir: Path, extra_paths: list[Path]) -> Path:
@@ -284,27 +351,9 @@ def install(target: str | None = None, exe_source: str | Path | None = None) -> 
                 copied.append(f"data\\{name}")
             except Exception:
                 pass
-    ffmpeg_src = src_data / "ffmpeg"
-    if ffmpeg_src.is_dir():
-        try:
-            dst_ff = install_dir / "data" / "ffmpeg"
-            dst_ff.mkdir(exist_ok=True)
-            for f in ffmpeg_src.glob("*"):
-                if f.is_file():
-                    shutil.copy2(f, dst_ff / f.name)
-            copied.append("data\\ffmpeg")
-        except Exception:
-            pass
-    else:
-        single_ff = src_data / "ffmpeg.exe"
-        if single_ff.is_file():
-            try:
-                dst_ff = install_dir / "data" / "ffmpeg"
-                dst_ff.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(single_ff, dst_ff / "ffmpeg.exe")
-                copied.append("data\\ffmpeg\\ffmpeg.exe")
-            except Exception:
-                pass
+    ffmpeg_note = copy_ffmpeg_into(install_dir)
+    if ffmpeg_note:
+        copied.append(ffmpeg_note)
 
     # 4) настройки: путь сохранения всегда внутри папки установки
     config = install_dir / "data" / "config.json"
