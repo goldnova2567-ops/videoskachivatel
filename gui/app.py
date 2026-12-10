@@ -22,6 +22,7 @@ from core.palette import DEFAULT_THEME, theme_palette
 from core.probe import load_thumbnail, probe, quality_options
 from core.utils import friendly_error, human_duration, human_size
 from gui.dialogs import set_titlebar_color
+from gui.cookies_help import CookiesMixin, describe_browsers
 from gui.install_dialog import InstallMixin
 from gui.legal import legal_hint, show_legal_dialog
 from gui.queue_view import QueueMixin
@@ -41,7 +42,7 @@ def _active_probe():
     return probe
 
 
-class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
+class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin, CookiesMixin):
     def __init__(self) -> None:
         from tkinter import filedialog
 
@@ -227,6 +228,11 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
         ctk.CTkButton(bottom, text="Cookies…", width=self.s(90), height=self.s(34), corner_radius=8,
                       fg_color=palette["accent_soft"], hover_color=palette["accent"], text_color="#ffffff",
                       command=self.pick_cookies).pack(side="left")
+        # Одна кнопка вместо догадок: сама находит браузеры и объясняет, что делать.
+        ctk.CTkButton(bottom, text="Войти через cookies", width=self.s(150), height=self.s(34),
+                      corner_radius=8, fg_color=palette["idle"], hover_color=palette["accent_soft"],
+                      text_color=palette["text"], font=self.font(10),
+                      command=lambda: self.open_cookies_help()).pack(side="left", padx=6)
 
         self.status_label = ctk.CTkLabel(self.root, text="Готово", font=self.font(11),
                                         text_color=palette["muted"], justify="left")
@@ -508,6 +514,10 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
                 if item[1] == self.check_token:
                     hint = item[2] or "Ссылка не читается — проверь адрес, VPN или вход в аккаунт"
                     self.set_status(hint)
+                    # Решаем по ИСХОДНОЙ ошибке, а не по переведённому тексту.
+                    raw = item[3] if len(item) > 3 else ""
+                    if self.offer_cookies_for(raw):
+                        self.log("Похоже, нужен вход в аккаунт — открыл окно «Войти через cookies».")
             elif item[0] == "done":
                 self.download_btn.configure(state="normal")
                 self.cancel_btn.configure(state="disabled")
@@ -617,7 +627,9 @@ class App(InstallMixin, SettingsMixin, StyleMixin, CosmosMixin, QueueMixin):
             except Exception as exc:
                 if token == self.check_token:
                     self.jobs.put(("log", f"Проверка не прошла: {exc}"))
-                    self.jobs.put(("check_failed", token, friendly_error(exc)))
+                    # Третьим элементом передаём исходную ошибку: по ней решаем,
+                    # нужен ли вход в аккаунт (переведённый текст для этого не годится).
+                    self.jobs.put(("check_failed", token, friendly_error(exc), str(exc)))
 
         threading.Thread(target=worker, daemon=True).start()
 
