@@ -3,20 +3,64 @@
 from __future__ import annotations
 
 
+def needs_login(exc: Exception) -> bool:
+    """Это ошибка «сайт требует вход», а не «сеть/ссылка битая»?
+
+    Нужна, чтобы честно предлагать cookies и шаги экспорта только там, где они
+    действительно помогут. Обычное публичное видео YouTube отдаёт без cookies.
+    """
+    text = str(exc).lower()
+    markers = (
+        "sign in to confirm",
+        "please sign in",
+        "login required",
+        "requires authentication",
+        "this video is only available",
+        "members-only",
+        "private video",
+        "confirm your age",
+        "confirm you’re not a bot",
+        "confirm you're not a bot",
+        "not a bot",
+        "cookies",
+        "account credentials",
+        "age-restricted",
+        "inappropriate for some users",
+    )
+    return any(marker in text for marker in markers)
+
+
+def cookie_problem(exc: Exception) -> bool:
+    """Ошибка именно из-за того, что cookies не удалось прочитать."""
+    text = str(exc).lower()
+    return (
+        "failed to decrypt with dpapi" in text
+        or "cookie database" in text
+        or "cookies" in text and "could not" in text
+    )
+
+
 def friendly_error(exc: Exception) -> str:
     """Переводит технические ошибки yt-dlp в понятную подсказку."""
     text = str(exc)
     if "Failed to decrypt with DPAPI" in text:
         return (
-            "Браузер не отдал cookies: Windows не смог их расшифровать (для этого не хватает прав "
-            "или профиль создан под другим пользователем/с защитой приложения). Возьми cookies "
-            "другим способом: в браузере поставить расширение для экспорта cookies в файл "
-            "cookies.txt и выбрать в программе «файл cookies.txt»."
+            "Браузер не отдал cookies: Chrome, Edge и Vivaldi с версии 127 шифруют их так, "
+            "что прочитать может только сам браузер — программа тут бессильна. "
+            "Выйдет так: выбери списком «файл cookies.txt» и укажи файл, "
+            "экспортированный расширением (два клика в браузере). "
+            "Если у тебя Firefox — выбери его в списке, оттуда cookies читаются сразу."
+        )
+    if "unknown browser" in text.lower():
+        return (
+            "Этот браузер программа пока не умеет читать. Выбери Firefox или "
+            "«файл cookies.txt» — так работает всегда."
         )
     if "Could not copy Chrome cookie database" in text or "cookie database" in text.lower():
         return (
             "Браузер открыт и держит файл cookies — прочитать его нельзя. "
-            "Закрой Vivaldi/Chrome и повтори проверку либо используй файл cookies.txt."
+            "Закрой браузер полностью (включая значок в трее) и повтори проверку "
+            "либо используй файл cookies.txt."
         )
     if "getaddrinfo failed" in text or "Failed to resolve" in text or "Name or service not known" in text:
         return (
@@ -28,10 +72,17 @@ def friendly_error(exc: Exception) -> str:
         return "Соединение с сайтом оборвалось: попробуй VPN или другую ссылку."
     if "CERTIFICATE_VERIFY_FAILED" in text:
         return "Проблема с SSL-сертификатом: сайт использует нестандартный сертификат."
-    if "No video formats found" in text or "Please sign in" in text or "login" in text.lower():
-        return "Сайт не отдаёт видео: нужна авторизация (cookies) или ссылка закрыта для региона."
+    if needs_login(exc):
+        return (
+            "YouTube просит войти в аккаунт (возрастное или приватное видео, проверка "
+            "«не робот»). Нажми в программе «Войти через cookies» — покажу, что сделать."
+        )
     if "Requested format is not available" in text:
         return "Выбранного качества нет у этого видео — выбери другое после проверки."
+    if "unavailable" in text.lower() or "is not available" in text.lower() or "removed by the uploader" in text.lower():
+        return "Видео недоступно: удалено, скрыто автором или ссылка неверна."
+    if "No video formats found" in text or "login" in text.lower():
+        return "Сайт не отдаёт видео: нужна авторизация (cookies) или ссылка закрыта для региона."
     if "Postprocessing" in text or "ffmpeg" in text.lower() and "not found" in text.lower():
         return (
             "Не сработала склейка видео и звука (ffmpeg). Проверь папку «data\\ffmpeg» "
