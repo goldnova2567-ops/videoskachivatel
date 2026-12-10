@@ -133,26 +133,43 @@ python app.py
 
 ## Сборка exe (два файла)
 
-Версию берём из `core/config.py` (`APP_VERSION`), имя файла — `<версия>`:
+Версию берём из `core/config.py` (`APP_VERSION`), имя файла — `<версия>`. Сборка идёт по
+spec-файлам (так повторяется точно): `Видеоскачиватель-<версия>-portable.spec` и
+`Видеоскачиватель-<версия>-установщик.spec`.
 
 ```powershell
-# 1) портабльная версия приложения
-python -m PyInstaller --onefile --noconsole --name "Видеоскачиватель-<версия>-portable" `
-  --exclude-module imageio_ffmpeg `
-  --add-data "data\ffmpeg\ffmpeg.exe;ffmpeg" `
-  --add-data "assets;assets" `
-  --icon "assets\logo.ico" app.py
-
-# 2) установщик (отдельная программа, без yt-dlp — она только ставит приложение)
-python -m PyInstaller --onefile --noconsole --name "Видеоскачиватель-<версия>-установщик" `
-  --exclude-module yt_dlp --exclude-module curl_cffi --exclude-module numpy `
-  --add-data "assets;assets" `
-  --icon "assets\logo.ico" setup_app.py
+python -m PyInstaller --noconfirm --clean "Видеоскачиватель-2.8-portable.spec"
+python -m PyInstaller --noconfirm --clean "Видеоскачиватель-2.8-установщик.spec"
 ```
+
+Важно: **ffmpeg вшивается в оба exe** (`datas` в spec — `('data/ffmpeg/ffmpeg.exe', 'ffmpeg')`).
+Установщик без этого не может положить ffmpeg в папку установки, а без ffmpeg не склеиваются
+видео и звук с YouTube (см. «Если папка ffmpeg не создалась»).
 
 Результат: `dist\Видеоскачиватель-<версия>-portable.exe` и `dist\Видеоскачиватель-<версия>-установщик.exe`.
 Иконку exe и ярлыка берёт файл `assets\logo.ico`; картинки логотипа (`assets\logo-*.png`)
 внутри exe нужны для шапки окна, диалога «О программе» и окна установщика.
+
+## Если папка ffmpeg не создалась
+
+`ffmpeg.exe` нужен, чтобы склеить видео и звук: YouTube отдаёт их отдельными файлами.
+Приложение ищет его так (в этом порядке):
+
+1. `ffmpeg` в `PATH` системы;
+2. `<папка программы>\data\ffmpeg\ffmpeg.exe` (любое `*.exe` в этой папке тоже подходит);
+3. `<папка программы>\ffmpeg\ffmpeg.exe`;
+4. вшитый в exe файл — распаковывается в `data\ffmpeg` при первом запуске;
+5. `imageio-ffmpeg`, если он есть в сборке.
+
+Если ничего не нашлось, приложение **не качает видео без звука**, а пишет отказ и путь,
+куда положить файл. Проверить состояние: «Настройки → Установка» — там строка
+`ffmpeg: найден / НЕ НАЙДЕН` и кнопка «Проверить снова» (перечитывает поиск без перезапуска).
+В `data\log.txt` при каждом запуске пишется строка `ffmpeg: <путь>` и список проверенных папок.
+
+Самая частая причина у пользователей 2.7 и старше: в установщике ffmpeg не был вшит, поэтому
+папка `data\ffmpeg` оставалась пустой. Исправлено в 2.8.
+
+Подробная памятка для пользователя: `Что-делать-если-ffmpeg-нет.md`.
 
 ## Настройки
 
