@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yt_dlp
 
-from .config import DATA_DIR, NET_TIMEOUT, QUALITY_FORMATS, cookie_opts
+from .config import DATA_DIR, NET_TIMEOUT, QUALITY_FORMATS, cookie_opts, find_ffmpeg
 from .utils import human_size, sanitize
 
 
@@ -97,7 +97,11 @@ def quality_options(summary: dict, ffmpeg: str | None) -> list[dict]:
     """Реальные варианты качества этого видео: разрешение + чем именно оно отдаётся.
 
     Возвращает список {'label', 'fmt', 'note'} — только то, что реально есть.
+    `ffmpeg` перечитываем сами: папку с ним могли доложить уже после запуска
+    программы, и тогда варианты «видео + отдельный звук» должны появиться.
     """
+    if not find_ffmpeg():
+        ffmpeg = None
     formats = summary.get("formats") or []
     if not formats:
         return [{"label": "Максимальное доступное", "fmt": QUALITY_FORMATS["max"], "note": ""}]
